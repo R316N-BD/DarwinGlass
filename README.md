@@ -1,10 +1,8 @@
-# DarwinGlass
+# Darwin Glass
 
 High-fidelity macOS Tahoe desktop experience for GNOME Linux.
 
-## Coastal Glass preset
-
-Coastal Glass pairs Golden Gate's floating dock and glass panel with WhiteSur's GTK application theme and icons. The preset adds a translucent dock with running-app indicators, Downloads and Trash, left-aligned window buttons, and an original coastal wallpaper. An optional launcher comes from the macOS 26 GNOME bundle.
+Darwin Glass pairs Golden Gate's floating dock and glass panel with WhiteSur's GTK application theme and icons. The preset adds a translucent dock with running-app indicators, Downloads and Trash, left-aligned window buttons, and an original coastal wallpaper. An optional launcher comes from the macOS 26 GNOME bundle.
 
 ## Desktop previews
 
@@ -27,7 +25,7 @@ sudo apt install git dconf-cli libglib2.0-bin libglib2.0-dev-bin gtk-update-icon
 Open a terminal in this repository and run:
 
 ```sh
-python3 coastal-glass.py install --spotlight
+python3 darwin-glass.py install --spotlight
 ```
 
 Log out and back in. Press **Ctrl+Space** for Spotlight. If you had a Spotlight shortcut set previously, it will be reused. The installation uses the existing account and fetches pinned revisions from GitHub. The package setup above is the only step that needs sudo.
@@ -44,11 +42,11 @@ The dock replaces Ubuntu Dock and temporarily suspends known overlapping docks, 
 ## Undo
 
 ```sh
-python3 coastal-glass.py status
-python3 coastal-glass.py remove
+python3 darwin-glass.py status
+python3 darwin-glass.py remove
 ```
 
-Log out and back in after removing. Removal restores the settings captured at install. Changes made to those settings after installation are kept where possible, and other extensions added later stay in the extension lists. If you want to install a different variant, remove the current installation before rerunning the install command. The installer stops if a target already contains a user-installed copy of Golden Gate or Spotlight.
+Log out and back in after removing. Removal restores the settings captured at install. Changes made to those settings after installation are kept where possible, and other extensions added later stay in the extension lists. The new installer can also remove installations made before the rename. To switch variants or apply the renamed theme, remove the current installation and rerun the install command. The installer stops if a target already contains a user-installed copy of Golden Gate or Spotlight.
 
 ## Upstreams
 
