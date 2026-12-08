@@ -277,3 +277,7 @@ Log out and back in after removing. If Full themed the Ubuntu sign-in screen, re
 | Fonts | [Inter](https://github.com/rsms/inter) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) via [google/fonts](https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4) (OFL-1.1) |
 
 The installer fetches upstream components from pinned revisions and preserves their license notices. Offline installs use the `mactahoe` checkout for GTK, `mactahoe-qt` for Kvantum, and `user-themes` when staging User Themes for GNOME 51. The editable preview artwork is in [previews/source](previews/source). The artwork includes WhiteSur icons and the Golden Gate bridge mark. See the [WhiteSur authors](previews/WHITESUR-AUTHORS) and the [GPL 3.0 license for the included upstream artwork](previews/COPYING-GPL-3.0).
+
+## Licence
+
+Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE`). Vendored and borrowed components keep their own licences, listed in `vendor/LICENSES.md`.
