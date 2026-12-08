@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Offline + online smoke tests for darwin-glass.py.
+
+Covers what the README claims was verified manually:
+  * the installer compiles and its CLI matches the documented options
+  * every Golden Gate setting the installer writes exists in the pinned
+    upstream schema with a compatible GVariant type
+  * pinned upstream revisions are well-formed and resolvable
+  * the dconf variant helpers round-trip
+
+Run: python3 tests/test_darwin_glass.py
+Network tests are skipped automatically when GitHub is unreachable.
+"""
+import ast
+import json
+import re
+import subprocess
+import sys
+import unittest
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+INSTALLER = ROOT / "darwin-glass.py"
+README = ROOT / "README.md"
+GG_SCHEMA_URL = (
+    "https://raw.githubusercontent.com/CarmiMbantu/golden-gate-gnome/"
+    "a3a40adef4248c96531d536d0f4a4415de767c2f/core/extension/schemas/"
+    "org.gnome.shell.extensions.golden-gate-gnome.gschema.xml"
+)
+
+sys.path.insert(0, str(ROOT))
+import importlib.util
+spec = importlib.util.spec_from_file_location("darwin_glass", INSTALLER)
+cg = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cg)
+
+
+def gg_settings_node():
+    """Find the dict literal passed to GG_SETTINGS in settings()."""
+    tree = ast.parse(INSTALLER.read_text())
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict) and any(
+            isinstance(k, ast.Constant) and k.value == "enabled-modules"
+            for k in node.keys
+        ):
+            return node
+    raise AssertionError("GG settings dict not found in installer")
+
+
+def static_types(node):
+    """Infer the possible Python types of an expression node, statically."""
+    if isinstance(node, ast.Constant):
+        return {type(node.value)}
+    if isinstance(node, ast.List):
+        return {list}
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return {bool}
+    if isinstance(node, ast.IfExp):
+        return static_types(node.body) | static_types(node.orelse)
+    if isinstance(node, ast.JoinedStr):  # f-string
+        return {str}
+    if isinstance(node, ast.Attribute):  # e.g. wallpaper.as_uri()
+        return {str}
+    return {object}  # unknown — treated as compatible with anything
+
+
+GVARIANT_TYPES = {"s": str, "b": bool, "i": int, "d": (int, float),
+                  "u": int, "as": list, "ad": list}
+
+
+class TestStatic(unittest.TestCase):
+    def test_installer_compiles(self):
+        subprocess.run([sys.executable, "-m", "py_compile", str(INSTALLER)],
+                       check=True, cwd=ROOT)
+
+    def test_cli_options_match_readme(self):
+        readme = README.read_text()
+        documented = set(re.findall(r"`(--[a-z-]+)", readme))
+        tree = ast.parse(INSTALLER.read_text())
+        implemented = {
+            arg.value for node in ast.walk(tree) if isinstance(node, ast.Call)
+            for arg in node.args if isinstance(arg, ast.Constant)
+            and isinstance(arg.value, str) and arg.value.startswith("--")
+        }
+        for flag in ("--light", "--reduced-motion", "--keep-wallpaper",
+                     "--spotlight", "--widgets", "--expanded", "--accent",
+                     "--window-buttons", "--controls", "--firefox-profile",
+                     "--sources", "--dry-run", "--rounded-corners", "--cursor",
+                     "--fonts", "--wallpapers-extra", "--shell-theme", "--full"):
+            self.assertIn(flag, implemented, f"{flag} missing from installer")
+            self.assertIn(flag, documented, f"{flag} missing from README")
+        self.assertIn("doctor", readme.lower())
+        actions = {
+            arg.value for node in ast.walk(tree) if isinstance(node, ast.Call)
+            for arg in node.args if isinstance(arg, ast.Constant)
+            and isinstance(arg.value, str) and arg.value in
+            ("install", "remove", "status", "doctor", "setup")
+        }
+        self.assertEqual(actions, {"install", "remove", "status", "doctor", "setup"})
+
+    def test_pinned_revisions_are_full_shas(self):
+        for name, (slug, revision, patterns) in cg.SOURCES.items():
+            self.assertRegex(revision, r"^[0-9a-f]{40}$", name)
+            self.assertTrue(patterns, f"{name} has no sparse patterns")
+
+    def test_conflict_list_targets_real_docks(self):
+        self.assertIn("ubuntu-dock@ubuntu.com", cg.CONFLICTS)
+        self.assertIn("dash-to-dock@micxgx.gmail.com", cg.CONFLICTS)
+
+
+class TestHelpers(unittest.TestCase):
+    def test_variant_and_strings_round_trip(self):
+        self.assertEqual(cg.strings(cg.variant(["a", "b"])), ["a", "b"])
+        self.assertEqual(cg.variant(True), "true")
+        self.assertEqual(cg.variant("x"), '"x"')
+        self.assertEqual(cg.strings("@as []"), [])
+
+    def test_state_dir_is_user_scoped(self):
+        self.assertNotEqual(str(cg.STATE), "/")
+        self.assertIn(".local/state", str(cg.STATE))
+
+
+class TestPinnedSchema(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            with urllib.request.urlopen(GG_SCHEMA_URL, timeout=20) as resp:
+                cls.schema = resp.read().decode()
+        except Exception as exc:
+            raise unittest.SkipTest(f"GitHub unreachable: {exc}")
+        cls.types = dict(re.findall(
+            r'<key name="([^"]+)" type="([^"]+)"', cls.schema))
+
+    def test_every_written_key_exists_with_compatible_type(self):
+        node = gg_settings_node()
+        self.assertGreaterEqual(len(node.keys), 20)
+        for key_node, value_node in zip(node.keys, node.values):
+            key = key_node.value
+            self.assertIn(key, self.types,
+                          f"{key} not in pinned Golden Gate schema")
+            gtype = self.types[key]
+            expected = GVARIANT_TYPES.get(gtype)
+            found = static_types(value_node)
+            compatible = object in found or any(
+                issubclass(f, expected) for f in found
+            ) if expected else True
+            # int is valid where a double is expected
+            if not compatible and gtype == "d":
+                compatible = any(f is int for f in found)
+            self.assertTrue(
+                compatible,
+                f"{key}: schema type {gtype}, installer writes {found}")
+
+
+class TestVisualCompleteness(unittest.TestCase):
+    """The full-macOS-visuals additions: sources, vendored themes, wiring."""
+
+    def test_new_sources_pinned(self):
+        for name in ("cursors", "fonts"):
+            self.assertIn(name, cg.SOURCES)
+            slug, revision, patterns = cg.SOURCES[name]
+            self.assertRegex(revision, r"^[0-9a-f]{40}$", name)
+            self.assertTrue(patterns, name)
+
+    def test_tahoe_shell_themes_vendored_with_license(self):
+        for variant in ("Tahoe-Dark", "Tahoe-Light"):
+            theme = ROOT / "themes" / variant
+            self.assertTrue((theme / "gnome-shell" / "gnome-shell.css").is_file(), variant)
+            self.assertTrue((theme / "index.theme").is_file(), variant)
+        self.assertTrue((ROOT / "themes" / Tahoe_LICENSE).is_file()
+                        if (Tahoe_LICENSE := "Tahoe-LICENSE-MIT.txt") else False)
+        self.assertIn("MIT", (ROOT / "themes" / Tahoe_LICENSE).read_text())
+
+    def test_rounded_settings_keys_match_schema_vocabulary(self):
+        values = cg.extras.rounded_settings()
+        path = "/org/gnome/shell/extensions/rounded-windows/"
+        self.assertEqual(values[path + "corner-radius"], 25)
+        self.assertIs(values[path + "skip-libadwaita-app"], False)
+        self.assertIs(values[path + "skip-libhandy-app"], False)
+
+    def test_rounded_not_in_conflicts(self):
+        self.assertNotIn(cg.extras.ROUNDED, cg.CONFLICTS)
+        self.assertIn(cg.extras.USER_THEME, cg.CONFLICTS)  # suspended unless activated
+
+    def test_no_apple_wallpapers_vendored(self):
+        """The Tahoe bundle's Apple wallpapers must not enter the repo."""
+        banned = ("WWDC", "MacBook", "16InchPro", "Tahoe-5k", "(76)")
+        for path in ROOT.rglob("*"):
+            if path.is_file() and path.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"):
+                self.assertFalse(any(b in path.name for b in banned),
+                                 f"possible Apple asset: {path}")
+
+    def test_full_flag_expands_everything(self):
+        src = INSTALLER.read_text()
+        block = src[src.index('if getattr(args, "full", False)'):]
+        block = block[:block.index("\n    if os.geteuid")]
+        for field in ("spotlight", "widgets", "expanded", "rounded_corners",
+                      "cursor", "fonts", "wallpapers_extra", "shell_theme"):
+            self.assertIn(f"args.{field}", block)
+
+    def test_setup_namespace_defines_every_apply_attr(self):
+        tree = ast.parse(INSTALLER.read_text())
+        used = {
+            node.attr for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name) and node.value.id == "args"
+        }
+        ns = next(n for n in ast.walk(tree)
+                  if isinstance(n, ast.Call)
+                  and isinstance(n.func, ast.Name) and n.func.id == "SimpleNamespace")
+        provided = {kw.arg for kw in ns.keywords}
+        parser_defined = {"action", "sources", "full", "light", "reduced_motion",
+                          "keep_wallpaper", "spotlight", "widgets", "expanded",
+                          "accent", "window_buttons", "controls", "firefox_profile",
+                          "rounded_corners", "cursor", "fonts", "wallpapers_extra",
+                          "shell_theme", "dry_run"}
+        self.assertFalse(used - provided - parser_defined,
+                         f"setup() namespace missing: {used - provided - parser_defined}")
+
+
+class TestNewFeatures(unittest.TestCase):
+    def test_doctor_is_read_only(self):
+        """check_environment must never write: no mutating calls inside."""
+        tree = ast.parse(INSTALLER.read_text())
+        fn = next(n for n in ast.walk(tree)
+                  if isinstance(n, ast.FunctionDef) and n.name == "check_environment")
+        banned = {"write_key", "save", "rollback", "stage_extension"}
+        for node in ast.walk(fn):
+            if isinstance(node, ast.Call):
+                name = ""
+                if isinstance(node.func, ast.Name):
+                    name = node.func.id
+                elif isinstance(node.func, ast.Attribute):
+                    name = node.func.attr
+                self.assertNotIn(name, banned | {"rename", "copytree", "unlink"},
+                                 f"check_environment calls mutating {name}")
+
+    def test_dry_run_returns_before_staging(self):
+        """--dry-run must bail out before any tempdir/staging/download."""
+        src = INSTALLER.read_text()
+        apply_src = src[src.index("def apply(args):"):src.index("def main():")]
+        self.assertLess(apply_src.index("args.dry_run"),
+                        apply_src.index("TemporaryDirectory"),
+                        "dry-run check happens after staging has begun")
+
+    def test_save_cleans_stale_journals(self):
+        import tempfile as tf
+        from unittest import mock
+        with tf.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            journal = state_dir / "installation.json"
+            stale = state_dir / "journal-deadbeef"
+            stale.write_text("{}")
+            with mock.patch.object(cg, "STATE", state_dir), \
+                 mock.patch.object(cg, "JOURNAL", journal):
+                cg.save({"phase": "installed"})
+            self.assertTrue(journal.is_file())
+            self.assertFalse(stale.exists(), "stale journal temp file survived save()")
+
+
+class TestRollbackMerge(unittest.TestCase):
+    """The rollback's list-merge must keep changes the user made after install."""
+
+    def test_later_user_additions_survive(self):
+        import tempfile as tf
+        from unittest import mock
+        current = "['a', 'gg', 'user-ext']"   # user added user-ext post-install
+        written = {}
+
+        def fake_run(*args, capture=False, cwd=None):
+            if args[:3] == ("gsettings", "get", "org.gnome.shell"):
+                return current + "\n"
+            return ""
+
+        key = "/org/gnome/shell/enabled-extensions"
+        state = {"paths": [], "keys": {key: {
+            "before": "['a']",
+            "applied": "['a', 'gg']",
+            "members": {"gg": False},
+        }}}
+        with tf.TemporaryDirectory() as tmp:
+            journal = Path(tmp) / "installation.json"
+            journal.write_text("{}")
+            with mock.patch.object(cg, "run", fake_run), \
+                 mock.patch.object(cg, "read_key", lambda k: current), \
+                 mock.patch.object(cg, "write_key",
+                                   lambda k, v: written.__setitem__(k, v)):
+                cg.rollback(state, journal=journal)
+        self.assertEqual(cg.strings(written[key]), ["a", "user-ext"])
+        self.assertFalse(journal.exists())
+
+    def test_untouched_key_restores_before_value(self):
+        import tempfile as tf
+        from unittest import mock
+        written = {}
+        key = "/org/gnome/desktop/interface/gtk-theme"
+        state = {"paths": [], "keys": {key: {
+            "before": "'Yaru'", "applied": "'Darwin-Glass-WhiteSur-Dark'"}}}
+        with tf.TemporaryDirectory() as tmp:
+            journal = Path(tmp) / "installation.json"
+            journal.write_text("{}")
+            with mock.patch.object(cg, "read_key",
+                                   lambda k: "'Darwin-Glass-WhiteSur-Dark'"), \
+                 mock.patch.object(cg, "write_key",
+                                   lambda k, v: written.__setitem__(k, v)):
+                cg.rollback(state, journal=journal)
+        self.assertEqual(written[key], "'Yaru'")
+
+
+class TestDoctorWiring(unittest.TestCase):
+    def test_environment_checks_cover_original_guards(self):
+        names = {name for name, *_ in cg.check_environment.__defaults__} if False else None
+        src = INSTALLER.read_text()
+        for guard in ("DBUS_SESSION_BUS_ADDRESS", "XDG_CURRENT_DESKTOP",
+                      "disable-user-extensions", "gnome-shell"):
+            self.assertIn(guard, src, f"environment check lost guard: {guard}")
+        self.assertIn("SUPPORTED_SHELLS", src)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

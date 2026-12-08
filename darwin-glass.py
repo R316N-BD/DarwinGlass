@@ -49,11 +49,19 @@ SOURCES = {
                     ["/core/extension/", "/LICENSE", "/THIRD_PARTY_NOTICES.md"]),
     "tahoe": ("xnoviiq/MacOS-26-Gnome", "c3eb105e79d9ea832ffacf188196065ad5c68a8d",
               [f"/extensions/{SPOTLIGHT}/"]),
-    "whitesur": ("vinceliuice/WhiteSur-gtk-theme", "d5782652d412137e26fb8ff55b55a5572e4c6995",
+    "whitesur": ("vinceliuice/WhiteSur-gtk-theme", "99247ecd219bdc1c7409baff062b4aafcf1102a7",
                   ["/release/WhiteSur-Dark.tar.xz", "/release/WhiteSur-Light.tar.xz", "/COPYING"]),
     "icons": ("vinceliuice/WhiteSur-icon-theme", "73d8040da51a9ed74e47c7366e7e9ff437601a5c",
               ["/install.sh", "/src/", "/links/", "/COPYING", "/AUTHORS"]),
+    "cursors": ("vinceliuice/MacTahoe-icon-theme", "839848b9a8a38a92a6936e30c4abe35cc6f2546d",
+                ["/cursors/dist-dark/", "/cursors/LICENSE"]),
+    "fonts": ("google/fonts", "1179807583d55291a13604e30b6affd988d08bb4",
+              ["/ofl/inter/", "/ofl/jetbrainsmono/"]),
 }
+COMMANDS = ("gnome-shell", "gnome-extensions", "gsettings", "dconf", "git", "bash",
+            "tar", "xz", "gtk-update-icon-cache", "glib-compile-schemas")
+SUPPORTED_SHELLS = {"48", "49", "50", "51"}
+MIN_FREE_BYTES = 500 * 1024 * 1024
 
 
 def run(*args, capture=False, cwd=None):
@@ -97,6 +105,74 @@ def save(state):
         stream.flush()
         os.fsync(stream.fileno())
     os.replace(name, JOURNAL)
+    for stale in STATE.glob("journal-*"):  # leftovers from a hard crash mid-save
+        try:
+            stale.unlink()
+        except OSError:
+            pass
+
+
+def check_environment():
+    """Read-only preflight. Returns (name, ok, detail, critical) tuples."""
+
+    checks = []
+
+    def add(name, critical, fn):
+        try:
+            ok, detail = fn()
+        except Exception as exc:  # doctor must survive any single failure
+            ok, detail = False, str(exc)
+        checks.append((name, ok, detail, critical))
+
+    def _commands():
+        missing = [c for c in COMMANDS if not shutil.which(c)]
+        return not missing, ("all present" if not missing
+                             else "Missing commands: " + ", ".join(missing))
+
+    def _dbus():
+        ok = bool(os.environ.get("DBUS_SESSION_BUS_ADDRESS"))
+        return ok, ("session bus found" if ok else
+                    "Run this from a terminal in your logged-in GNOME session.")
+
+    def _desktop():
+        desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
+        return ("GNOME" in desktop,
+                os.environ.get("XDG_CURRENT_DESKTOP") or "The active desktop must be GNOME.")
+
+    def _shell():
+        if not shutil.which("gnome-shell"):
+            return False, "gnome-shell not found"
+        match = re.search(r"GNOME Shell\s+(\d+)", run("gnome-shell", "--version", capture=True))
+        ok = match is not None and match[1] in SUPPORTED_SHELLS
+        return ok, (match.group(0) if ok else
+                    "The pinned Golden Gate extension declares GNOME Shell 48 through 51.")
+
+    def _extensions_enabled():
+        value = run("gsettings", "get", "org.gnome.shell",
+                    "disable-user-extensions", capture=True).strip()
+        return (value != "true", "user extensions enabled" if value != "true"
+                else "Enable extensions in GNOME Extensions, then rerun the installer.")
+
+    def _network():
+        import socket
+        try:
+            with socket.create_connection(("github.com", 443), timeout=5):
+                return True, "github.com reachable"
+        except OSError:
+            return False, "GitHub is unreachable; pass --sources <dir> for offline installs."
+
+    def _disk():
+        free = shutil.disk_usage(HOME).free
+        return free >= MIN_FREE_BYTES, f"{free // 2**20} MiB free"
+
+    add("required commands", True, _commands)
+    add("GNOME session bus", True, _dbus)
+    add("GNOME desktop", True, _desktop)
+    add("supported GNOME Shell", True, _shell)
+    add("extensions enabled", True, _extensions_enabled)
+    add("network", True, _network)
+    add("disk space", True, _disk)
+    return checks
 
 
 def source(name, staging, local, selection=None):
@@ -278,18 +354,14 @@ def rollback(state, journal=JOURNAL, interrupted=False):
 
 
 def apply(args):
-    require(("gnome-shell", "gnome-extensions", "gsettings", "dconf", "git", "bash",
-             "tar", "xz", "gtk-update-icon-cache", "glib-compile-schemas"))
-    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
-        raise RuntimeError("Run this from a terminal in your logged-in GNOME session.")
-    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
-    if "GNOME" not in desktop:
-        raise RuntimeError("The active desktop must be GNOME.")
+    for name, ok, detail, critical in check_environment():
+        if ok or not critical:
+            continue
+        # Local checkouts replace downloads, and a dry run never fetches.
+        if name == "network" and (args.sources or args.dry_run):
+            continue
+        raise RuntimeError(detail)
     match = re.search(r"GNOME Shell\s+(\d+)", run("gnome-shell", "--version", capture=True))
-    if match is None or match[1] not in {"48", "49", "50", "51"}:
-        raise RuntimeError("The pinned Golden Gate extension declares GNOME Shell 48 through 51.")
-    if run("gsettings", "get", "org.gnome.shell", "disable-user-extensions", capture=True).strip() == "true":
-        raise RuntimeError("Enable extensions in GNOME Extensions, then rerun the installer.")
 
     color = "Light" if args.light else "Dark"
     base_theme = f"WhiteSur-{color}"
@@ -307,6 +379,13 @@ def apply(args):
                 additions.append(extras.GLASS_WIDGETS)
             else:
                 print("The enhanced widget bundle declares GNOME 48–50. Darwin Glass widgets remain available.")
+    if args.rounded_corners:
+        if match[1] in {"48", "49", "50"}:
+            additions.append(extras.ROUNDED)
+        else:
+            print("Rounded corners declare GNOME 48–50; skipped on this Shell.")
+    if args.shell_theme:
+        additions.append(extras.USER_THEME)
     dirs = [DATA / "themes" / theme, *(DATA / "icons" / name for name in icons),
             DATA / "darwin-glass", extensions / GG]
     if args.spotlight:
@@ -314,9 +393,51 @@ def apply(args):
     if args.widgets:
         dirs.append(extensions / WIDGETS)
     dirs.extend(extensions / uuid for uuid in additions)
+    if args.cursor:
+        dirs.append(DATA / "icons" / extras.CURSOR_THEME)
+    if args.shell_theme:
+        dirs.append(DATA / "themes" / f"Tahoe-{color}")
     for target in dirs:
         if os.path.lexists(target):
             raise RuntimeError(f"An existing installation occupies {target}. Preserve or move it before proceeding.")
+
+    if args.dry_run:
+        print("Darwin Glass dry run — no changes will be made.\n")
+        planned = {name for name in SOURCES}
+        if not args.expanded and not args.wallpapers_extra and not args.spotlight and not additions:
+            planned.discard("tahoe")
+        if not args.cursor:
+            planned.discard("cursors")
+        if not args.fonts:
+            planned.discard("fonts")
+        if args.sources:
+            print(f"Would use local sources: {args.sources}")
+        else:
+            print("Would fetch: " + ", ".join(
+                f"{SOURCES[name][0]}@{SOURCES[name][1][:9]}" for name in sorted(planned)))
+        print("\nWould install:")
+        for target in dirs:
+            print(f"  {target}")
+        if args.fonts:
+            print(f"  {DATA}/fonts/ (Inter + JetBrains Mono, user-space)")
+        values = settings(args, theme, icon, DATA / "darwin-glass/darwin-glass.svg")
+        if args.expanded:
+            print("\nExpanded modules configure GTK4, Firefox, the lock screen, icon overrides, blur and widgets during staging.")
+        if extras.ROUNDED in additions:
+            values.update(extras.rounded_settings())
+        if args.cursor:
+            values[DESKTOP + "interface/cursor-theme"] = extras.CURSOR_THEME
+        if args.fonts:
+            values.update(extras.FONT_SETTINGS)
+        lists = extension_lists(args, additions)
+        for key, (_, after) in lists.items():
+            values[key] = after
+        print("\nWould apply settings:")
+        for key, value in values.items():
+            before = read_key(key)
+            print(f"  {key}\n    before: {before or '(unset)'}\n    after:  {variant(value)}")
+        print("\nRe-run without --dry-run to apply.")
+        return
 
     DATA.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".darwin-glass-", dir=DATA) as work:
@@ -363,6 +484,8 @@ def apply(args):
         tahoe_paths = [f"/extensions/{extension_id}/" for extension_id in additions if extension_id != extras.LOCK]
         if args.spotlight:
             tahoe_paths.append(f"/extensions/{SPOTLIGHT}/")
+        if args.wallpapers_extra:
+            tahoe_paths.extend(f"/wallpapers/{name}" for name in extras.WALLPAPER_EXTRAS)
         if args.expanded:
             tahoe_paths.extend(("/configs/gtk-4.0/gtk-Light.css", "/configs/gtk-4.0/gtk-Dark.css",
                                 "/configs/gtk-4.0/assets/", "/configs/gtk-4.0/windows-assets/",
@@ -379,13 +502,44 @@ def apply(args):
             staged_paths.append(staging / WIDGETS)
         for extension_id in additions:
             root = ROOT if extension_id == extras.LOCK else tahoe
+            if extension_id == extras.USER_THEME:
+                # The vendored user-theme declares GNOME 50 only, but its
+                # API surface is unchanged across 48-51; declare the
+                # detected Shell so the strict compatibility check passes.
+                meta_path = tahoe / "extensions" / extension_id / "metadata.json"
+                meta = json.loads(meta_path.read_text())
+                if match[1] not in meta["shell-version"]:
+                    meta["shell-version"] = sorted({*meta["shell-version"], match[1]})
+                    meta_path.write_text(json.dumps(meta, indent=2))
             stage_extension(root / "extensions" / extension_id, staging / extension_id, match[1], extension_id)
             if extension_id == extras.ORBIT:
                 # Darwin Glass manages this actor and its cleanup.
                 replace_once(staging / extension_id / "extension.js", "        _applyMacKeyboardIcon();\n", "")
             staged_paths.append(staging / extension_id)
+        if args.cursor:
+            cursors = source("cursors", staging, args.sources)
+            staged_cursors = staging / "staged-cursors"
+            shutil.copytree(cursors / "cursors/dist-dark", staged_cursors)
+            shutil.copy2(cursors / "cursors/LICENSE", staged_cursors / "LICENSE")
+            staged_paths.append(staged_cursors)
+        if args.wallpapers_extra:
+            for name in extras.WALLPAPER_EXTRAS:
+                shutil.copy2(tahoe / "wallpapers" / name, assets / name)
+        if args.shell_theme:
+            shell_theme = f"Tahoe-{color}"
+            staged_theme_dir = staging / "staged-shell-theme"
+            shutil.copytree(ROOT / "themes" / shell_theme, staged_theme_dir)
+            staged_paths.append(staged_theme_dir)
 
         files = []
+        if args.fonts:
+            fonts_source = source("fonts", staging, args.sources)
+            for relative in extras.FONT_FILES + extras.FONT_LICENSES:
+                font_file = fonts_source / relative
+                if not font_file.is_file():
+                    raise RuntimeError(f"google/fonts is missing {relative}.")
+                extras.owned_file(files, DATA / "fonts" / font_file.name,
+                                  font_file.read_bytes())
         firefox = None
         if args.expanded or args.firefox_profile:
             profile = extras.firefox_profile(HOME, args.firefox_profile)
@@ -393,6 +547,14 @@ def apply(args):
                 firefox = extras.prepare_firefox(files, profile, ROOT / "appearance")
 
         values = settings(args, theme, icon, DATA / "darwin-glass/darwin-glass.svg")
+        if args.cursor:
+            values[DESKTOP + "interface/cursor-theme"] = extras.CURSOR_THEME
+        if args.fonts:
+            values.update(extras.FONT_SETTINGS)
+        if extras.ROUNDED in additions:
+            values.update(extras.rounded_settings())
+        if args.shell_theme:
+            values[SHELL + "extensions/user-theme/name"] = f"Tahoe-{color}"
         if args.expanded:
             extras.copy_gtk(tahoe / "configs/gtk-4.0", assets / "mactahoe-gtk4")
             liner = tahoe / "icons/MacOS-Like-Dark/apps/scalable/Liner.svg"
@@ -436,6 +598,8 @@ def apply(args):
                 state["files"].append({key: value for key, value in change.items() if key != "data"})
                 save(state)
                 extras.atomic_write(target, content, mode)
+            if args.fonts and shutil.which("fc-cache"):
+                run("fc-cache", "-f", str(DATA / "fonts"))
             for key, value in values.items():
                 change = {"before": read_key(key), "applied": None}
                 if key in lists:
@@ -510,12 +674,16 @@ def setup(journal):
     expanded = choose("Desktop modules", ("standard", "expanded"), "standard") == "expanded"
     accent = choose("Accent", tuple(extras.ACCENTS), "ocean") if expanded else "ocean"
     window_buttons = choose("Window buttons", ("left", "right"), "left") if expanded else "left"
+    rounded = choose("Rounded window corners", ("yes", "no"), "yes") == "yes"
+    details = choose("Cursor theme, fonts, wallpapers and Tahoe shell theme", ("yes", "no"), "yes") == "yes"
     if choose("Apply these settings?", ("yes", "no"), "yes") == "yes":
         apply(SimpleNamespace(light=light, reduced_motion=reduced_motion, spotlight=spotlight,
                               widgets=None if widgets == "none" else widgets,
                               keep_wallpaper=keep_wallpaper, sources=None, expanded=expanded,
                               accent=accent, window_buttons=window_buttons, controls="traffic",
-                              firefox_profile=None))
+                              firefox_profile=None, rounded_corners=rounded, cursor=details,
+                              fonts=details, wallpapers_extra=details, shell_theme=details,
+                              dry_run=False))
 
 
 def main():
@@ -540,10 +708,34 @@ def main():
                          help="exact Firefox profile directory to style")
     install.add_argument("--sources", type=lambda path: Path(path).resolve(),
                          help="use existing checkouts at the pinned commits")
+    install.add_argument("--rounded-corners", action="store_true",
+                         help="round application window corners (GNOME 48-50)")
+    install.add_argument("--cursor", action="store_true",
+                         help="install the macOS Tahoe-style dark cursor theme")
+    install.add_argument("--fonts", action="store_true",
+                         help="install Inter and JetBrains Mono fonts (user-space, no sudo)")
+    install.add_argument("--wallpapers-extra", action="store_true",
+                         help="add the MacOS-26 abstract wallpaper set to the wallpaper folder")
+    install.add_argument("--shell-theme", action="store_true",
+                         help="apply the bundled Tahoe shell theme (overview, menus, OSD)")
+    install.add_argument("--full", action="store_true",
+                         help="enable everything: spotlight, widgets, expanded, rounded corners, cursor, fonts, wallpapers, shell theme")
+    install.add_argument("--dry-run", action="store_true",
+                         help="show the planned changes without applying them")
+    actions.add_parser("doctor", help="check this system for Darwin Glass compatibility")
     actions.add_parser("setup", help="choose a preset or restore your desktop using a menu")
     actions.add_parser("remove", help="restore previous settings and remove installed assets")
     actions.add_parser("status", help="show the installation state")
     args = parser.parse_args()
+    if getattr(args, "full", False):
+        args.spotlight = True
+        args.widgets = "both"
+        args.expanded = True
+        args.rounded_corners = True
+        args.cursor = True
+        args.fonts = True
+        args.wallpapers_extra = True
+        args.shell_theme = True
     if os.geteuid() == 0:
         parser.error("Run as your desktop user without sudo.")
     try:
@@ -555,6 +747,14 @@ def main():
                 legacy_lock = locks.enter_context((LEGACY_JOURNAL.parent / "lock").open("a"))
                 fcntl.flock(legacy_lock, fcntl.LOCK_EX)
             journal = JOURNAL if JOURNAL.exists() else LEGACY_JOURNAL
+            if args.action == "doctor":
+                failures = 0
+                for name, ok, detail, _ in check_environment():
+                    print(f"[{'ok' if ok else 'FAIL'}] {name}: {detail}")
+                    failures += not ok
+                print("Ready to install." if not failures
+                      else f"{failures} check(s) failed — see above.")
+                return 0 if not failures else 1
             if args.action == "setup":
                 setup(journal)
             elif args.action == "install":

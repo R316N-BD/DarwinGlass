@@ -48,6 +48,26 @@ The installation uses the existing account and fetches pinned revisions from Git
 | `--window-buttons left` or `right` | Choose the side for window controls. |
 | `--controls traffic` or `standard` | Choose expanded GTK4 title-button styling. |
 | `--firefox-profile PATH` | Style the selected Firefox profile. Can also be set on a standard install. |
+| `--rounded-corners` | Round application window corners (25px, includes libadwaita apps). The bundled extension declares GNOME 48–50 and is skipped on 51. |
+| `--cursor` | Install the macOS Tahoe-style dark cursor theme (MacTahoe cursors, pinned revision). |
+| `--fonts` | Download Inter and JetBrains Mono into `~/.local/share/fonts` (no sudo, OFL-licensed from google/fonts) and apply them. |
+| `--wallpapers-extra` | Add the MacOS-26 abstract wallpaper set to the Darwin Glass wallpaper folder. |
+| `--shell-theme` | Apply the bundled Tahoe shell theme (MIT, by Kayozxo) to the overview, menus, and OSD via User Themes. |
+| `--full` | Enable everything above plus Spotlight, both widgets, and the expanded preset. |
+| `--sources <dir>` | Offline mode: use existing checkouts of the upstreams at their pinned commits instead of fetching from GitHub. |
+| `--dry-run` | Print the planned paths, downloads, and settings changes without applying anything. |
+
+Check a machine before installing (read-only):
+
+```sh
+python3 darwin-glass.py doctor
+```
+
+For the complete macOS-style desktop in one step:
+
+```sh
+python3 darwin-glass.py install --full
+```
 
 The dock replaces Ubuntu Dock and temporarily suspends known overlapping docks, shell themes, blur effects, global menus and minimize effects. Configure dock position, motion, and panel opacity from **Extensions → Golden Gate GNOME → Preferences**. Global menu coverage depends on the app’s exported menu. WhiteSur styles GTK3 apps and supplies the icon theme. The expanded options below cover GTK4, Firefox, and the additional desktop features.
 
@@ -112,7 +132,10 @@ Log out and back in after removing. Removal restores the settings captured at in
 | --- | --- |
 | Dock, panel, preferences, and shell blur | [Golden Gate GNOME](https://github.com/CarmiMbantu/golden-gate-gnome/tree/a3a40adef4248c96531d536d0f4a4415de767c2f) |
 | Expanded app styling, refraction, widgets, Orbit menus, and optional launcher | [MacOS-26-Gnome pinned source](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d) and [Spotlight](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d/extensions/spotlight%40nin) |
-| GTK theme | [WhiteSur GTK](https://github.com/vinceliuice/WhiteSur-gtk-theme/tree/d5782652d412137e26fb8ff55b55a5572e4c6995) |
+| GTK theme | [WhiteSur GTK](https://github.com/vinceliuice/WhiteSur-gtk-theme/tree/99247ecd219bdc1c7409baff062b4aafcf1102a7) |
 | Icons | [WhiteSur icons](https://github.com/vinceliuice/WhiteSur-icon-theme/tree/73d8040da51a9ed74e47c7366e7e9ff437601a5c) |
+| Cursor theme | [MacTahoe cursors](https://github.com/vinceliuice/MacTahoe-icon-theme/tree/839848b9a8a38a92a6936e30c4abe35cc6f2546d) (GPL-3.0) |
+| Tahoe shell theme (`themes/Tahoe-*`, MIT) | [GNOME-macOS-Tahoe](https://github.com/Kayozxo/GNOME-macOS-Tahoe) by Kayozxo; license preserved at [themes/Tahoe-LICENSE-MIT.txt](themes/Tahoe-LICENSE-MIT.txt) |
+| Fonts | [Inter](https://github.com/rsms/inter) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) via [google/fonts](https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4) (OFL-1.1) |
 
-The installer fetches each upstream component from its pinned revision. The editable preview artwork is in [previews/source](previews/source). The artwork includes WhiteSur icons and the Golden Gate bridge mark. See the [WhiteSur authors](previews/WHITESUR-AUTHORS) and the [GPL 3.0 license for the included upstream artwork](previews/COPYING-GPL-3.0).
+The installer fetches each upstream component from its pinned revision; only the Tahoe shell themes and preview artwork are vendored. No Apple proprietary assets (wallpapers, SF fonts, sounds, logos) are included — the wallpaper bundles in the Tahoe source were intentionally excluded. The editable preview artwork is in [previews/source](previews/source). The artwork includes WhiteSur icons and the Golden Gate bridge mark. See the [WhiteSur authors](previews/WHITESUR-AUTHORS) and the [GPL 3.0 license for the included upstream artwork](previews/COPYING-GPL-3.0).
