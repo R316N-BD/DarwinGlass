@@ -225,7 +225,7 @@ def stage_extension(src, dst, shell, expected_uuid, *, configure=None):
     meta = json.loads((src / "metadata.json").read_text())
     if meta["uuid"] != expected_uuid or shell not in meta["shell-version"]:
         raise RuntimeError(f"{expected_uuid} does not declare compatibility with GNOME {shell}.")
-    shutil.copytree(src, dst, symlinks=True, ignore=shutil.ignore_patterns("gschemas.compiled"))
+    shutil.copytree(src, dst, symlinks=True, ignore=shutil.ignore_patterns("gschemas.compiled", "locale"))  # English text only
     if configure:
         configure(dst)
     if (dst / "schemas").is_dir():

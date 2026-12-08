@@ -72,7 +72,7 @@ if [ "$action" = "full" ]; then
     for arg in "$@"; do
         [ "$arg" = "--with-login-screen" ] && login=true
     done
-    python3 darwin-glass.py install --expanded --spotlight --widgets both
+    python3 darwin-glass.py install --expanded --spotlight --widgets both --solid
     if [ "$login" = true ]; then
         sudo python3 darwin-greeter.py install
     fi
