@@ -1,0 +1,6 @@
+[Unit]
+Description=Darwin Glass auto light/dark mode
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/darwin-glass/scripts/darwin-glass-auto-dark.py --check-now
