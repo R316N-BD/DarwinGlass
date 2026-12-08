@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# One-step launcher for Darwin Glass on Ubuntu/GNOME.
+#
+# Usage:
+#   ./install.sh                       open the interactive setup menu (default)
+#   ./install.sh install --spotlight --widgets both
+#   ./install.sh status
+#   ./install.sh remove
+#
+# Everything after the first word is passed to darwin-glass.py unchanged.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+die() { printf 'Darwin Glass: %s\n' "$1" >&2; exit 1; }
+
+# 1. Run as your normal user. darwin-glass.py refuses root, and sudo is only
+#    used below for apt packages.
+[ "$(id -u)" -ne 0 ] || die "Run this as your normal user, not with sudo."
+
+# 2. Must be a GNOME session with a D-Bus session bus (a logged-in desktop).
+case ":${XDG_CURRENT_DESKTOP:-}:" in
+    *:GNOME:*) ;;
+    *) die "The active desktop must be GNOME. Run this from a terminal in your GNOME session." ;;
+esac
+[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || die "No D-Bus session. Run this from a terminal inside your desktop session."
+
+# 3. GNOME Shell version must be one the pinned Golden Gate extension supports.
+command -v gnome-shell >/dev/null 2>&1 || die "gnome-shell not found."
+shell_version="$(gnome-shell --version | sed -n 's/.*GNOME Shell[[:space:]]\+\([0-9]\+\).*/\1/p')"
+case "$shell_version" in
+    48|49|50|51) ;;
+    *) die "GNOME Shell $shell_version is not supported (need 48 to 51)." ;;
+esac
+
+# 4. Install any missing system packages. dpkg -s checks each one.
+packages=(git dconf-cli libglib2.0-bin libglib2.0-dev-bin gtk-update-icon-cache xz-utils python3)
+missing=()
+for pkg in "${packages[@]}"; do
+    dpkg -s "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+    echo "Installing missing packages: ${missing[*]}"
+    sudo apt-get update
+    sudo apt-get install -y "${missing[@]}"
+fi
+
+# 5. Hand off to the installer. Default to the setup menu when no action is given.
+action="${1:-setup}"
+[ "$#" -gt 0 ] && shift
+exec python3 darwin-glass.py "$action" "$@"

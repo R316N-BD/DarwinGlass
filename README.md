@@ -12,6 +12,18 @@ Darwin Glass pairs the floating Dash2Dock Lite from MacOS-26-Gnome with the Gold
 
 The images are design mockups made with earlier coastal artwork and WhiteSur icons. The installer includes an original [Tahoe-inspired lake](assets/darwin-glass-tahoe.jpg), [Cyber midnight lake](assets/darwin-glass-cyber.jpg), or [Ubuntu coastal wallpaper](assets/darwin-glass-ubuntu.svg) depending on your palette. The [capture guide](previews/CAPTURE.md) lists scenes for a running GNOME session.
 
+## Quick start
+
+From a terminal inside your GNOME session (not as root):
+
+```sh
+git clone https://github.com/R316N-BD/DarwinGlass
+cd DarwinGlass
+./install.sh
+```
+
+`install.sh` checks that you are in a supported GNOME session, installs any missing apt packages, then opens the setup menu. Anything after `./install.sh` is passed to `darwin-glass.py`, for example `./install.sh install --spotlight --widgets both`. Log out and back in to finish.
+
 ## Install on Ubuntu
 
 Use a terminal in the GNOME session you want to customize. The pinned Golden Gate extension declares GNOME Shell 48–51 compatibility. Run `gnome-shell --version` to check your version. Keep GNOME's Extensions switch enabled before installing.
