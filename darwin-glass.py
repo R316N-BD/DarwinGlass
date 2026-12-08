@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Install and roll back the Coastal Glass GNOME preset."""
+"""Install and roll back the Darwin Glass GNOME preset."""
+from contextlib import ExitStack
 import argparse
 import ast
 import fcntl
@@ -16,8 +17,10 @@ import uuid
 ROOT = Path(__file__).resolve().parent
 HOME = Path.home()
 DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
-STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "coastal-glass"
+STATE_HOME = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
+STATE = STATE_HOME / "darwin-glass"
 JOURNAL = STATE / "installation.json"
+LEGACY_JOURNAL = STATE_HOME / "coastal-glass/installation.json"
 GG = "golden-gate-gnome@artdustudiolinux.dev"
 SPOTLIGHT = "spotlight@nin"
 SHELL = "/org/gnome/shell/"
@@ -180,7 +183,7 @@ def extension_lists(args):
     return changes
 
 
-def rollback(state, interrupted=False):
+def rollback(state, journal=JOURNAL, interrupted=False):
     for key, record in reversed(list(state["keys"].items())):
         current = read_key(key)
         if interrupted or current == record["applied"]:
@@ -201,15 +204,13 @@ def rollback(state, interrupted=False):
             print(f"Kept later change to {key}")
     for name in reversed(state["paths"]):
         target = Path(name)
-        marker = target / ".coastal-glass-owner"
+        marker = target / f".{journal.parent.name}-owner"
         if not target.is_symlink() and marker.is_file() and marker.read_text() == state["owner"]:
             shutil.rmtree(target)
-    JOURNAL.unlink()
+    journal.unlink()
 
 
 def apply(args):
-    if JOURNAL.exists():
-        raise RuntimeError("Coastal Glass already has an installation record. Run remove before reinstalling.")
     require(("gnome-shell", "gnome-extensions", "gsettings", "dconf", "git", "bash",
              "tar", "xz", "gtk-update-icon-cache", "glib-compile-schemas"))
     if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
@@ -225,13 +226,13 @@ def apply(args):
 
     color = "Light" if args.light else "Dark"
     base_theme = f"WhiteSur-{color}"
-    theme = f"Coastal-Glass-WhiteSur-{color}"
-    icon_base = "Coastal-Glass-WhiteSur"
+    theme = f"Darwin-Glass-WhiteSur-{color}"
+    icon_base = "Darwin-Glass-WhiteSur"
     icon = f"{icon_base}-{color.lower()}"
     icons = [icon_base, f"{icon_base}-light", f"{icon_base}-dark"]
     extensions = DATA / "gnome-shell/extensions"
     dirs = [DATA / "themes" / theme, *(DATA / "icons" / name for name in icons),
-            DATA / "coastal-glass", extensions / GG]
+            DATA / "darwin-glass", extensions / GG]
     if args.spotlight:
         dirs.append(extensions / SPOTLIGHT)
     for target in dirs:
@@ -239,7 +240,7 @@ def apply(args):
             raise RuntimeError(f"An existing installation occupies {target}. Preserve or move it before proceeding.")
 
     DATA.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".coastal-glass-", dir=DATA) as work:
+    with tempfile.TemporaryDirectory(prefix=".darwin-glass-", dir=DATA) as work:
         staging = Path(work)
         staged_icons = staging / "staged-icons"
         staged_icons.mkdir()
@@ -281,7 +282,7 @@ def apply(args):
             stage_extension(tahoe / "extensions" / SPOTLIGHT, staging / SPOTLIGHT, match[1], SPOTLIGHT)
             staged_paths.append(staging / SPOTLIGHT)
 
-        values = settings(args, theme, icon, DATA / "coastal-glass/coast.svg")
+        values = settings(args, theme, icon, DATA / "darwin-glass/darwin-glass.svg")
         lists = extension_lists(args)
         for key, (_, after) in lists.items():
             values[key] = after
@@ -290,7 +291,7 @@ def apply(args):
         save(state)
         try:
             for staged, target in zip(staged_paths, dirs, strict=True):
-                (staged / ".coastal-glass-owner").write_text(owner)
+                (staged / ".darwin-glass-owner").write_text(owner)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 state["paths"].append(str(target))
                 save(state)
@@ -316,7 +317,7 @@ def apply(args):
         except (Exception, KeyboardInterrupt):
             rollback(state, interrupted=True)
             raise
-    print("Coastal Glass installed. Log out and back in to load the new Shell extensions.")
+    print("Darwin Glass installed. Log out and back in to load the new Shell extensions.")
     if args.spotlight:
         print("Press Ctrl+Space for Spotlight, or change its shortcut in GNOME Extensions.")
 
@@ -338,26 +339,33 @@ def main():
         parser.error("Run as your desktop user without sudo.")
     try:
         STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with (STATE / "lock").open("a") as lock:
+        with ExitStack() as locks:
+            lock = locks.enter_context((STATE / "lock").open("a"))
             fcntl.flock(lock, fcntl.LOCK_EX)
+            if LEGACY_JOURNAL.parent.is_dir():
+                legacy_lock = locks.enter_context((LEGACY_JOURNAL.parent / "lock").open("a"))
+                fcntl.flock(legacy_lock, fcntl.LOCK_EX)
+            journal = JOURNAL if JOURNAL.exists() else LEGACY_JOURNAL
             if args.action == "install":
+                if journal.exists():
+                    raise RuntimeError("An installation already exists. Run remove before reinstalling Darwin Glass.")
                 apply(args)
-            elif not JOURNAL.exists():
-                print("Coastal Glass is not installed for this account.")
+            elif not journal.exists():
+                print("Darwin Glass is not installed for this account.")
             else:
-                state = json.loads(JOURNAL.read_text())
+                state = json.loads(journal.read_text())
                 if args.action == "status":
-                    print(f"Coastal Glass state: {state['phase']}")
+                    print(f"Darwin Glass state: {state['phase']}")
                     for path in state["paths"]:
                         print(f"  {path}")
                 else:
                     require(("gsettings", "dconf"))
                     if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
                         raise RuntimeError("Run this from a terminal in your logged-in GNOME session.")
-                    rollback(state, interrupted=state["phase"] != "installed")
+                    rollback(state, journal, interrupted=state["phase"] != "installed")
                     print("Previous settings restored. Log out and back in to unload the extensions.")
     except (RuntimeError, subprocess.CalledProcessError, OSError, ValueError, KeyboardInterrupt) as error:
-        print(f"Coastal Glass: {error}", file=sys.stderr)
+        print(f"Darwin Glass: {error}", file=sys.stderr)
         return 1
     return 0
 
