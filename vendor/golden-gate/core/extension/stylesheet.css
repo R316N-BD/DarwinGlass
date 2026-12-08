@@ -1,0 +1,1254 @@
+/* Golden Gate GNOME - Design System v0.1 (Golden Gate Official, GNOME-mapped)
+ * Scope all styles to gg-* classes to avoid leaking into GNOME Shell.
+ */
+
+.gg-indicator {
+  font-weight: 600;
+}
+
+.gg-indicator-box {
+  spacing: 4px;
+  padding: 0 4px;
+}
+
+.gg-indicator-icon {
+  color: #f5b041;
+  icon-size: 16px;
+}
+
+.gg-indicator-label {
+  color: #f7f3ea;
+  font-size: 0.92em;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.gg-indicator:hover .gg-indicator-icon {
+  color: #ffd27a;
+}
+
+/* Popup menu glass approximation */
+.gg-menu .popup-menu-content {
+  background-color: rgba(28, 26, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.38);
+  padding: 8px;
+}
+
+.gg-menu .popup-menu-item {
+  border-radius: 10px;
+  padding: 6px 10px;
+  color: #f7f3ea;
+}
+
+.gg-menu .popup-menu-item:hover,
+.gg-menu .popup-menu-item:focus,
+.gg-menu .popup-menu-item:selected {
+  background-color: rgba(245, 176, 65, 0.18);
+  color: #fff8ec;
+}
+
+.gg-menu-header {
+  font-weight: 700;
+  color: #f5d27a;
+  font-size: 1em;
+}
+
+.gg-menu-status {
+  color: #cfe8c8;
+}
+
+.gg-menu-hint {
+  font-size: 0.9em;
+  color: rgba(247, 243, 234, 0.62);
+}
+
+.gg-menu-separator .popup-separator-menu-item-separator {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+/* ==========================================================================
+   GG Topbar - macOS-style Liquid Glass.
+   Everything is scoped to #panel.gg-topbar so other panels/themes are safe.
+   The inline style set by topbar.js owns the gradient; CSS owns geometry.
+   ========================================================================== */
+#panel.gg-topbar {
+  /* Warm translucent brown sampled from the supplied macOS strip. */
+  background-gradient-direction: vertical;
+  background-gradient-start: rgba(121, 88, 65, 0.38);
+  background-gradient-end: rgba(107, 85, 67, 0.26);
+  border-top: 2px solid rgba(34, 34, 38, 0.92);
+  border-bottom: 1px solid rgba(17, 17, 17, 0.45);
+  box-shadow: 0 6px 20px rgba(24, 18, 10, 0.28);
+  color: #e8ded2;
+  font-size: 13px;
+  font-weight: 500;
+  height: 28px;
+  transition-duration: 180ms;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+/* Applied while a maximized/fullscreen window touches the panel. */
+#panel.gg-topbar.golden-gate-panel-solid {
+  border-top-color: rgba(17, 17, 17, 0.95);
+  border-bottom-color: rgba(17, 17, 17, 0.70);
+  box-shadow: 0 8px 24px rgba(17, 12, 8, 0.42);
+  transition-duration: 180ms;
+}
+
+/* The centre must stay truly empty. GNOME's Activities button carries white
+   workspace dots; topbar.js removes it from the panel boxes, and these rules
+   make sure no dot can ever be painted there again. */
+#panel.gg-topbar #panelActivities,
+#panel.gg-topbar .workspace-dot {
+  opacity: 0 !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+#panel.gg-topbar #panelCenter {
+  min-width: 0 !important;
+  width: 0 !important;
+}
+
+/* Compact rounded pills, shared by native and GG panel buttons. */
+#panel.gg-topbar .panel-button {
+  -natural-hpadding: 10px;
+  -minimum-hpadding: 8px;
+  border-radius: 6px;
+  color: #d8cec1;
+  margin: 2px 2px;
+  transition-duration: 140ms;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.40);
+}
+
+#panel.gg-topbar .panel-button:hover,
+#panel.gg-topbar .panel-button:active,
+#panel.gg-topbar .panel-button:overview,
+#panel.gg-topbar .panel-button:focus,
+#panel.gg-topbar .panel-button:checked {
+  background-color: rgba(232, 222, 210, 0.14);
+  color: #f2ece4;
+  box-shadow: inset 0 0 0 1px rgba(232, 222, 210, 0.16);
+}
+
+/* System menu logo. Icon name is configurable in Preferences. */
+#panel.gg-topbar .gg-topbar-system-button {
+  -natural-hpadding: 12px;
+  -minimum-hpadding: 8px;
+}
+
+#panel.gg-topbar .gg-topbar-system-icon {
+  icon-size: 16px;
+  color: #ebe6e1;
+  icon-shadow: 0 1px 2px rgba(0, 0, 0, 0.40);
+}
+
+/* Active application: bold macOS-style name with its own About/Hide/Quit menu. */
+#panel.gg-topbar .gg-topbar-app-label-button {
+  -natural-hpadding: 12px;
+  -minimum-hpadding: 8px;
+}
+
+#panel.gg-topbar .gg-topbar-app-box {
+  spacing: 0;
+}
+
+#panel.gg-topbar .gg-topbar-app-label {
+  color: #d6ccc0;
+  font-size: 13px;
+  font-weight: 700;
+  max-width: 180px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+/* Textual menubar: File, Edit, View, Go, Window, Help. */
+#panel.gg-topbar .gg-topbar-app-menu-button {
+  -natural-hpadding: 9px;
+  -minimum-hpadding: 7px;
+}
+
+#panel.gg-topbar .gg-topbar-menubar-label {
+  color: #cec2b1;
+  font-size: 12px;
+  font-weight: 500;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.40);
+}
+
+/* Wi-Fi and Battery mirrors before Search. */
+#panel.gg-topbar .gg-topbar-status-button {
+  -natural-hpadding: 8px;
+  -minimum-hpadding: 6px;
+}
+
+#panel.gg-topbar .gg-topbar-status-icon {
+  color: #d7d2cd;
+  icon-shadow: 0 1px 2px rgba(0, 0, 0, 0.40);
+}
+
+/* Spotlight trigger in the right box. */
+#panel.gg-topbar .gg-topbar-search-button {
+  -natural-hpadding: 12px;
+  -minimum-hpadding: 8px;
+}
+
+#panel.gg-topbar .gg-topbar-search-icon {
+  icon-size: 16px;
+  color: #d7d2cd;
+  icon-shadow: 0 1px 2px rgba(0, 0, 0, 0.40);
+}
+
+/* Native quick-settings button, reduced to the two-slider control icon. */
+#panel.gg-topbar .gg-topbar-control-center-button {
+  -natural-hpadding: 10px;
+  -minimum-hpadding: 7px;
+}
+
+#panel.gg-topbar .gg-topbar-control-icon {
+  icon-size: 16px;
+  color: #d7d2cd;
+  icon-shadow: 0 1px 2px rgba(0, 0, 0, 0.40);
+}
+
+/* Native status icons inherit the same treatment. */
+#panel.gg-topbar .panel-button .system-status-icon,
+#panel.gg-topbar .panel-button .app-menu-icon > StIcon,
+#panel.gg-topbar .panel-button .popup-menu-arrow {
+  icon-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+#panel.gg-topbar .clock-display-box {
+  spacing: 4px;
+}
+
+#panel.gg-topbar .clock-display {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* dateMenu now lives at the far right of #panelRight. */
+#panel.gg-topbar .panel-status-indicators-box,
+#panel.gg-topbar .panel-status-menu-box {
+  spacing: 4px;
+}
+
+#panel.gg-topbar Gjs_ui_panel_AggregateMenu.panel-button .system-status-icon {
+  margin: 0 1px;
+}
+
+/* --------------------------------------------------------------------------
+   Dropdowns: same dark glass as the dock, 14px corners, specular border.
+   Tagged in topbar.js on our menus + GNOME's date/quick-settings menus.
+   -------------------------------------------------------------------------- */
+.gg-topbar-menu .popup-menu-content,
+.gg-topbar-menu .popup-menu,
+.gg-menu .popup-menu-content {
+  background-color: rgba(24, 21, 19, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.46),
+              inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  color: #f7f3ea;
+  padding: 6px 0;
+}
+
+.gg-topbar-menu .popup-menu-boxpointer,
+.gg-menu .popup-menu-boxpointer {
+  -arrow-border-radius: 14px;
+  -arrow-background-color: rgba(24, 21, 19, 0.90);
+  -arrow-border-width: 1px;
+  -arrow-border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+.gg-topbar-menu .popup-menu-item,
+.gg-menu .popup-menu-item {
+  border-radius: 8px;
+  color: #f7f3ea;
+  font-size: 13px;
+  padding: 6px 12px;
+}
+
+.gg-topbar-menu .popup-menu-item:hover,
+.gg-topbar-menu .popup-menu-item:focus,
+.gg-topbar-menu .popup-menu-item:selected,
+.gg-menu .popup-menu-item:hover,
+.gg-menu .popup-menu-item:focus,
+.gg-menu .popup-menu-item:selected {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.gg-topbar-menu .popup-separator-menu-item-separator {
+  background-color: rgba(255, 255, 255, 0.12);
+  height: 1px;
+  margin: 4px 12px;
+}
+
+.gg-topbar-menu .quick-settings,
+.gg-menu .quick-settings {
+  border-radius: 14px;
+}
+
+/* --------------------------------------------------------------------------
+   Compact native popovers (date/calendar + control centre). topbar.js wraps
+   their content in a real St.ScrollView; these rules keep every child small
+   enough that a surplus of notifications or toggles can never push the popup
+   past the edge of the screen.
+   -------------------------------------------------------------------------- */
+.gg-topbar-menu .datemenu-popover,
+.gg-topbar-menu .quick-settings {
+  padding: 6px !important;
+  margin: 0 !important;
+  border-radius: 14px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background-color: rgba(24, 21, 19, 0.92) !important;
+}
+
+.gg-topbar-menu #calendarArea {
+  padding: 0 !important;
+  spacing: 8px;
+}
+
+.gg-topbar-menu .datemenu-calendar-column {
+  spacing: 4px;
+  padding-left: 0 !important;
+  margin-right: 0 !important;
+  border-left-width: 0 !important;
+}
+
+.gg-topbar-menu .datemenu-today-button {
+  padding: 3px 8px !important;
+  margin: 1px 4px !important;
+}
+
+.gg-topbar-menu .datemenu-displays-section {
+  padding: 0 !important;
+  max-height: 150px !important;
+}
+
+.gg-topbar-menu .datemenu-displays-box {
+  spacing: 3px !important;
+}
+
+.gg-topbar-menu .quick-settings-grid {
+  spacing-rows: 6px !important;
+  spacing-columns: 8px !important;
+}
+
+.gg-topbar-menu .quick-toggle,
+.gg-topbar-menu .quick-toggle-has-menu {
+  min-width: 68px !important;
+  max-width: 140px !important;
+  min-height: 30px !important;
+  max-height: 40px !important;
+  padding: 4px 6px !important;
+  border-radius: 9999px !important;
+  font-size: 11px !important;
+}
+
+.gg-topbar-menu .quick-toggle-title {
+  font-size: 11px !important;
+}
+
+.gg-topbar-menu .quick-toggle-subtitle {
+  font-size: 10px !important;
+}
+
+.gg-topbar-menu .quick-slider {
+  padding: 4px !important;
+}
+
+.gg-topbar-menu .quick-settings-system-item {
+  padding: 0 !important;
+  spacing: 4px !important;
+}
+
+.gg-topbar-menu .quick-settings-system-item > StBoxLayout {
+  spacing: 4px !important;
+}
+
+.gg-topbar-popover-content {
+  spacing: 0;
+}
+
+.gg-topbar-popover-scroll {
+  min-width: 0;
+  min-height: 0;
+}
+
+.gg-topbar-popover-scroll StScrollBar {
+  margin: 0 !important;
+  min-width: 5px !important;
+  min-height: 5px !important;
+  padding: 0 !important;
+}
+
+.gg-topbar-popover-scroll StScrollBar StBin#trough {
+  border-radius: 9999px !important;
+  background-color: rgba(255, 255, 255, 0.10) !important;
+}
+
+.gg-topbar-popover-scroll StScrollBar StButton#vhandle,
+.gg-topbar-popover-scroll StScrollBar StButton#hhandle {
+  border: 1px solid transparent !important;
+  border-radius: 9999px !important;
+  background-color: rgba(255, 255, 255, 0.38) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Liquid-Glass Control Centre. Modular translucent tiles/pills inspired by
+   macOS: no single heavy box, just independently rounded glass blocks with a
+   fine specular border. Native GNOME toggles/sliders are reused inside them.
+   -------------------------------------------------------------------------- */
+/* No single heavy frame: each tile/pill floats independently. */
+.gg-topbar-menu .quick-settings.gg-cc-host {
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 2px !important;
+  margin: 0 !important;
+}
+
+.gg-topbar-menu .gg-cc-root {
+  spacing: 8px;
+  min-width: 300px;
+  max-width: 340px;
+}
+
+.gg-topbar-menu .gg-cc-main {
+  spacing: 8px;
+}
+
+.gg-topbar-menu .gg-cc-column {
+  spacing: 6px;
+}
+
+.gg-topbar-menu .gg-cc-pill,
+.gg-topbar-menu .gg-cc-media-tile,
+.gg-topbar-menu .gg-cc-native-toggle,
+.gg-topbar-menu .gg-cc-slider-pill {
+  background-color: rgba(255, 255, 255, 0.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 18px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16),
+              0 4px 12px rgba(0, 0, 0, 0.18) !important;
+  color: #ffffff !important;
+  padding: 6px 8px !important;
+  transition-duration: 160ms;
+}
+
+.gg-topbar-menu .gg-cc-pill:hover,
+.gg-topbar-menu .gg-cc-pill:focus,
+.gg-topbar-menu .gg-cc-round-button:hover,
+.gg-topbar-menu .gg-cc-round-button:focus,
+.gg-topbar-menu .gg-cc-native-toggle:hover,
+.gg-topbar-menu .gg-cc-native-toggle:focus,
+.gg-topbar-menu .gg-cc-media-button:hover,
+.gg-topbar-menu .gg-cc-media-button:focus,
+.gg-topbar-menu .gg-cc-edit-controls:hover,
+.gg-topbar-menu .gg-cc-edit-controls:focus {
+  background-color: rgba(255, 255, 255, 0.20) !important;
+  border-color: rgba(255, 255, 255, 0.34) !important;
+}
+
+.gg-topbar-menu .gg-cc-pill:active,
+.gg-topbar-menu .gg-cc-round-button:active,
+.gg-topbar-menu .gg-cc-native-toggle:active,
+.gg-topbar-menu .gg-cc-media-button:active,
+.gg-topbar-menu .gg-cc-edit-controls:active {
+  background-color: rgba(255, 255, 255, 0.30) !important;
+  border-color: rgba(255, 255, 255, 0.46) !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.22) !important;
+}
+
+/* Dedicated chevron: visually separated from the quick-action body so a
+   single press can never both toggle and open the submenu. */
+.gg-topbar-menu .gg-cc-menu-button {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+  padding: 0 !important;
+  transition-duration: 120ms;
+}
+
+.gg-topbar-menu .gg-cc-menu-button:hover,
+.gg-topbar-menu .gg-cc-menu-button:focus {
+  background-color: rgba(255, 255, 255, 0.28) !important;
+  border-color: rgba(255, 255, 255, 0.42) !important;
+}
+
+.gg-topbar-menu .gg-cc-menu-button:active {
+  background-color: rgba(255, 255, 255, 0.42) !important;
+  color: #2b2723 !important;
+}
+
+.gg-topbar-menu .gg-cc-pill-box {
+  spacing: 8px;
+}
+
+.gg-topbar-menu .gg-cc-round-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  border: none !important;
+  padding: 3px;
+}
+
+.gg-topbar-menu .gg-cc-round-icon > StIcon {
+  color: #2b2723 !important;
+  icon-shadow: none !important;
+}
+
+.gg-topbar-menu .gg-cc-pill-text {
+  spacing: 1px;
+}
+
+.gg-topbar-menu .gg-cc-title {
+  color: #ffffff !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gg-topbar-menu .gg-cc-subtitle {
+  color: rgba(255, 255, 255, 0.72) !important;
+  font-size: 10px;
+}
+
+.gg-topbar-menu .gg-cc-round-button {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+  padding: 0 !important;
+}
+
+.gg-topbar-menu .gg-cc-round-row,
+.gg-topbar-menu .gg-cc-media-controls,
+.gg-topbar-menu .gg-cc-utilities {
+  spacing: 8px;
+}
+
+.gg-topbar-menu .gg-cc-focus {
+  min-width: 120px;
+}
+
+.gg-topbar-menu .gg-cc-media-tile {
+  padding: 8px !important;
+}
+
+.gg-topbar-menu .gg-cc-media-box {
+  spacing: 6px;
+}
+
+/* Album art sits above the title/artist, not beside them. */
+.gg-topbar-menu .gg-cc-media-art-box {
+  spacing: 4px;
+}
+
+.gg-topbar-menu .gg-cc-media-text {
+  spacing: 1px;
+}
+
+.gg-topbar-menu .gg-cc-media-head {
+  spacing: 8px;
+}
+
+.gg-topbar-menu .gg-cc-art {
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.10);
+}
+
+.gg-topbar-menu .gg-cc-media-title {
+  color: #ffffff !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gg-topbar-menu .gg-cc-media-subtitle {
+  color: rgba(255, 255, 255, 0.72) !important;
+  font-size: 10px;
+}
+
+.gg-topbar-menu .gg-cc-media-button {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  padding: 0 !important;
+}
+
+.gg-topbar-menu .gg-cc-media-play {
+  background-color: rgba(255, 255, 255, 0.26) !important;
+}
+
+.gg-topbar-menu .gg-cc-sliders {
+  spacing: 8px;
+}
+
+/* Display / Sound tiles: title above a real native slider. */
+.gg-topbar-menu .gg-cc-slider-tile {
+  spacing: 5px;
+  padding: 8px !important;
+}
+
+.gg-topbar-menu .gg-cc-slider-head {
+  spacing: 8px;
+}
+
+/* The sound/brightness icon is the fixed affordance of each slider tile:
+   equal sides, fully rounded, centred and opaque enough to read on glass. */
+.gg-topbar-menu .gg-cc-slider-icon {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 999px !important;
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95),
+              0 2px 6px rgba(0, 0, 0, 0.26) !important;
+  padding: 0 !important;
+}
+
+.gg-topbar-menu .gg-cc-slider-icon > StIcon {
+  icon-size: 15px !important;
+  color: #2b2723 !important;
+  x-align: center !important;
+  y-align: center !important;
+  icon-shadow: none !important;
+}
+
+/* Edge highlight and soft vertical falloff echo the liquid-glass lens. */
+.gg-topbar-menu .gg-cc-slider-pill {
+  background-gradient-start: rgba(255, 255, 255, 0.16) !important;
+  background-gradient-end: rgba(255, 255, 255, 0.06) !important;
+  background-gradient-direction: vertical !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30),
+              inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+              0 4px 14px rgba(0, 0, 0, 0.22) !important;
+}
+
+.gg-topbar-menu .gg-cc-edit-controls {
+  border-radius: 14px !important;
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: rgba(255, 255, 255, 0.85) !important;
+  padding: 6px 10px !important;
+}
+
+.gg-topbar-menu .gg-cc-edit-controls:hover {
+  background-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+.gg-topbar-menu .gg-cc-native-toggle {
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 34px !important;
+  max-height: 44px !important;
+}
+
+.gg-topbar-menu .gg-cc-native-toggle .quick-toggle-icon {
+  background-color: rgba(255, 255, 255, 0.92);
+  border-radius: 9999px;
+  color: #2b2723;
+  padding: 6px;
+  icon-size: 16px;
+}
+
+.gg-topbar-menu .gg-cc-native-toggle .quick-toggle-title {
+  color: #ffffff !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gg-topbar-menu .gg-cc-native-toggle .quick-toggle-subtitle {
+  color: rgba(255, 255, 255, 0.72) !important;
+  font-size: 10px;
+}
+
+.gg-topbar-menu .gg-cc-native-slider {
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 32px !important;
+  max-height: 44px !important;
+  padding: 0 !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.gg-topbar-menu .gg-cc-native-slider .icon-button {
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 999px !important;
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  color: #2b2723 !important;
+  padding: 5px !important;
+  margin: 0 6px 0 0 !important;
+}
+
+.gg-topbar-menu .gg-cc-native-slider .icon-button StIcon {
+  icon-size: 15px !important;
+  color: #2b2723 !important;
+}
+
+.gg-topbar-menu .gg-cc-native-slider .slider {
+  -slider-height: 5px;
+  -slider-background-color: rgba(255, 255, 255, 0.20);
+  -slider-active-background-color: rgba(255, 255, 255, 0.85);
+  -slider-handle-radius: 7px;
+  -slider-handle-color: #ffffff;
+}
+
+.gg-topbar-menu .gg-cc-native-slider .icon-button:hover,
+.gg-topbar-menu .gg-cc-native-slider .icon-button:focus {
+  background-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+.gg-topbar-menu .gg-cc-native-slider .icon-button:active {
+  background-color: rgba(255, 255, 255, 0.34) !important;
+}
+
+.gg-topbar-menu .gg-cc-native-slider .slider:hover,
+.gg-topbar-menu .gg-cc-native-slider .slider:focus {
+  -slider-background-color: rgba(255, 255, 255, 0.30);
+  -slider-handle-color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   Open selection submenus (Wi-Fi networks, Bluetooth devices, options).
+   The upstream theme paints these at 25% white, which lets the tiles behind
+   bleed through. Give them their own darker glass layer and clear vertical
+   rhythm: header/switch, active network, then the action rows.
+   -------------------------------------------------------------------------- */
+.gg-topbar-menu .quick-toggle-menu,
+.quick-toggle-menu {
+  color: #ffffff !important;
+  background-color: rgba(22, 19, 17, 0.96) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.52),
+              inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  padding: 12px !important;
+  margin: 10px 4px 4px !important;
+}
+
+.gg-topbar-menu .quick-toggle-menu-container,
+.quick-toggle-menu-container {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.gg-topbar-menu .quick-toggle-menu .header,
+.quick-toggle-menu .header {
+  spacing-rows: 3px !important;
+  spacing-columns: 10px !important;
+  padding: 0 4px 10px 4px !important;
+  color: #ffffff !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+.gg-topbar-menu .quick-toggle-menu .header .icon,
+.quick-toggle-menu .header .icon {
+  icon-size: 18px !important;
+  border-radius: 9999px !important;
+  padding: 8px !important;
+  background-color: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+
+.gg-topbar-menu .quick-toggle-menu .header .icon.active,
+.quick-toggle-menu .header .icon.active {
+  background-color: rgba(255, 255, 255, 0.34) !important;
+}
+
+.gg-topbar-menu .quick-toggle-menu .header .title,
+.quick-toggle-menu .header .title {
+  color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+.gg-topbar-menu .quick-toggle-menu .header .subtitle,
+.quick-toggle-menu .header .subtitle {
+  color: rgba(255, 255, 255, 0.78) !important;
+  font-size: 11px !important;
+}
+
+.gg-topbar-menu .quick-toggle-menu .toggle-switch,
+.quick-toggle-menu .toggle-switch {
+  margin: 0 4px !important;
+}
+
+.gg-topbar-menu .quick-toggle-menu .popup-menu-item,
+.quick-toggle-menu .popup-menu-item {
+  min-height: 26px !important;
+  padding: 9px 10px !important;
+  spacing: 8px !important;
+  border-radius: 10px !important;
+  color: #ffffff !important;
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid transparent !important;
+}
+
+.gg-topbar-menu .quick-toggle-menu .popup-menu-item:focus,
+.gg-topbar-menu .quick-toggle-menu .popup-menu-item:hover,
+.gg-topbar-menu .quick-toggle-menu .popup-menu-item:selected,
+.quick-toggle-menu .popup-menu-item:focus,
+.quick-toggle-menu .popup-menu-item:hover,
+.quick-toggle-menu .popup-menu-item:selected {
+  color: #ffffff !important;
+  background-color: rgba(255, 255, 255, 0.18) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+.gg-topbar-menu .quick-toggle-menu .popup-menu-item:active,
+.quick-toggle-menu .popup-menu-item:active {
+  color: #ffffff !important;
+  background-color: rgba(255, 255, 255, 0.28) !important;
+}
+
+.gg-topbar-menu .quick-toggle-menu .popup-menu-item > StIcon,
+.quick-toggle-menu .popup-menu-item > StIcon {
+  -st-icon-style: symbolic !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Notifications panel: the native Clear action is moved into a compact top
+   header. The pill silhouette and soft inset highlight follow the supplied
+   liquid-toggle reference; Do Not Disturb stays bottom-left.
+   -------------------------------------------------------------------------- */
+.gg-topbar-menu .gg-notifications-header {
+  spacing: 12px;
+  padding: 8px 6px 10px 6px !important;
+  background-color: rgba(255, 255, 255, 0.05) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22) !important;
+  border-radius: 10px 10px 0 0 !important;
+}
+
+.gg-topbar-menu .gg-notifications-title {
+  color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  x-align: start !important;
+  y-align: center !important;
+}
+
+.gg-topbar-menu .gg-notifications-clear {
+  min-width: 64px !important;
+  min-height: 28px !important;
+  border-radius: 999px !important;
+  background-color: rgba(255, 255, 255, 0.22) !important;
+  border: 1px solid rgba(255, 255, 255, 0.38) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.46),
+              0 3px 10px rgba(0, 0, 0, 0.30) !important;
+  color: #ffffff !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35) !important;
+  padding: 5px 14px !important;
+  transition-duration: 140ms;
+}
+
+.gg-topbar-menu .gg-notifications-clear:disabled {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+
+.gg-topbar-menu .gg-notifications-clear:hover,
+.gg-topbar-menu .gg-notifications-clear:focus {
+  background-color: rgba(255, 255, 255, 0.26) !important;
+  border-color: rgba(255, 255, 255, 0.44) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44),
+              0 3px 10px rgba(0, 0, 0, 0.26) !important;
+}
+
+.gg-topbar-menu .gg-notifications-clear:active {
+  background-color: rgba(255, 255, 255, 0.36) !important;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.24) !important;
+}
+
+.gg-topbar-menu .message-list-controls {
+  padding: 10px 4px 0 4px !important;
+}
+
+/* GG Dock MVP */
+.gg-dock-container {
+  padding-bottom: 0;
+}
+
+/* One block: the glass is injected inline on .gg-dock by _applyDynamicStyles().
+   Keep the CSS transparent so no static fill can leak as a white square. */
+.gg-dock {
+  spacing: 6px;
+  padding: 8px 14px 6px 14px;
+  background-color: rgba(0, 0, 0, 0);
+  border: 0px solid rgba(0, 0, 0, 0);
+  box-shadow: none;
+}
+
+.gg-dock-item {
+  padding: 6px 0 2px 0;
+  y-align: center;
+  border-radius: 14px;
+  background-color: rgba(0, 0, 0, 0);
+  border: 0px solid rgba(0, 0, 0, 0);
+  box-shadow: none;
+  transition-duration: 160ms;
+}
+
+/* Magnification scales this button itself, so any fill here would turn into a
+   white square around the squircle. St ignores some CSS shorthands, hence the
+   explicit fully-transparent rgba() values on every interactive state. */
+.gg-dock-item:hover,
+.gg-dock-item:focus,
+.gg-dock-item:active,
+.gg-dock-item:checked,
+.gg-dock-item-selected,
+.gg-dock-item-focused {
+  background-color: rgba(0, 0, 0, 0);
+  border: 0px solid rgba(0, 0, 0, 0);
+  box-shadow: none;
+}
+
+/* Descendants of an icon button must never paint a hover box either. Dots are
+   deliberately excluded: their running/focused colours live here. */
+.gg-dock-icon,
+.gg-dock-item-inner,
+.gg-dock-indicator,
+.gg-dock-indicator-dots {
+  background-color: rgba(0, 0, 0, 0);
+  border: 0px solid rgba(0, 0, 0, 0);
+  box-shadow: none;
+}
+
+.gg-dock-item-inner {
+  spacing: 4px;
+}
+
+.gg-dock-separator {
+  background-color: rgba(250, 246, 239, 0.16);
+  border: 0px solid rgba(0, 0, 0, 0);
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.gg-dock-icon {
+  icon-shadow: 0 3px 8px rgba(0, 0, 0, 0.40);
+}
+
+/* Hover-label capsule: app icons, minimized windows, stacks and trash.
+   St.Tooltip uses the global .tooltip class, so keep the golden-glass look. */
+.tooltip {
+  background-color: rgba(34, 30, 26, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  padding: 6px 10px;
+  color: #f7f3ea;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.30);
+}
+
+.gg-dock-indicator {
+  spacing: 2px;
+  height: 6px;
+  y-align: center;
+}
+
+.gg-dock-indicator-dots {
+  spacing: 3px;
+}
+
+.gg-dock-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: transparent;
+  margin-bottom: 2px;
+  transition-duration: 140ms;
+}
+
+.gg-dock-dot-idle {
+  background-color: rgba(250, 246, 239, 0.20);
+}
+
+.gg-dock-dot-running {
+  background-color: rgba(250, 246, 239, 0.92);
+  box-shadow: 0 0 4px rgba(245, 176, 65, 0.35);
+}
+
+.gg-dock-dot-line {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.gg-dock-dot-line.gg-dock-dot-running {
+  width: 14px;
+  height: 3px;
+}
+
+.gg-dock-dot-focused {
+  background-color: #f5b041;
+  box-shadow: 0 0 6px rgba(245, 176, 65, 0.65);
+}
+
+.gg-dock-dot-line.gg-dock-dot-focused {
+  width: 16px;
+  height: 3px;
+}
+
+.gg-stack-popup {
+  background-color: rgba(34, 30, 26, 0.88);
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 10px;
+  spacing: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.gg-stack-title {
+  font-weight: 600;
+  color: rgba(250, 246, 239, 0.95);
+  font-size: 11pt;
+  padding: 2px 4px;
+}
+
+.gg-stack-empty {
+  color: rgba(250, 246, 239, 0.65);
+  padding: 12px;
+}
+
+.gg-stack-grid {
+  padding: 4px;
+}
+
+.gg-stack-list {
+  spacing: 2px;
+}
+
+.gg-stack-list-item {
+  border-radius: 8px;
+  padding: 4px;
+}
+
+.gg-stack-list-item:hover {
+  background-color: rgba(255, 255, 255, 0.10);
+}
+
+.gg-stack-list-inner {
+  spacing: 8px;
+}
+
+.gg-stack-item {
+  border-radius: 10px;
+  padding: 4px;
+  background-color: rgba(0, 0, 0, 0);
+  border: 0px solid rgba(0, 0, 0, 0);
+  box-shadow: none;
+}
+
+.gg-stack-item:hover,
+.gg-stack-item:focus,
+.gg-stack-item:active {
+  background-color: rgba(0, 0, 0, 0);
+  border: 0px solid rgba(0, 0, 0, 0);
+  box-shadow: none;
+}
+
+.gg-stack-item-inner {
+  spacing: 4px;
+}
+
+.gg-stack-item-label {
+  font-size: 9pt;
+  color: rgba(250, 246, 239, 0.90);
+  max-width: 72px;
+  text-align: center;
+}
+
+.gg-stack-fan {
+  min-width: 220px;
+  min-height: 120px;
+}
+
+/* Reduced windows: compact previews in the right dock section. The live
+   clone supplies the pixels; no frame, fill or light border of our own. */
+.gg-dock-minimized-preview {
+  background-color: rgba(0, 0, 0, 0);
+  border: 0px solid rgba(0, 0, 0, 0);
+  border-radius: 10px;
+  padding: 0px;
+  box-shadow: none;
+}
+
+.gg-dock-minimized {
+  padding: 4px 0 2px 0;
+  y-align: center;
+}
+
+/* Application identity over a live window thumbnail. */
+.gg-dock-minimized-badge {
+  background-color: rgba(12, 12, 14, 0.72);
+  border: 0px solid rgba(0, 0, 0, 0);
+  border-radius: 3px;
+  padding: 1px;
+  box-shadow: none;
+}
+
+/* Floating hover capsule above the Dock (full title / window selector). */
+.dash-label,
+.gg-dash-label {
+  background-color: rgba(30, 27, 24, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  border-radius: 12px;
+  padding: 6px 10px;
+  color: #ffffff;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+}
+
+.gg-dash-label-row {
+  background-color: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 3px 6px;
+  color: #ffffff;
+  font-weight: 600;
+  transition-duration: 120ms;
+}
+
+.gg-dash-label-row:hover,
+.gg-dash-label-row:focus {
+  background-color: rgba(245, 176, 65, 0.24);
+}
+
+.gg-dash-label-text {
+  color: #ffffff;
+  font-weight: 600;
+  max-width: 320px;
+}
+
+/* Hover preview of minimized windows attached to an application icon. */
+.gg-dash-preview-row {
+  background-color: transparent;
+  border: none;
+  border-radius: 10px;
+  padding: 3px;
+  spacing: 8px;
+  transition-duration: 120ms;
+}
+
+.gg-dash-preview-row:hover,
+.gg-dash-preview-row:focus {
+  background-color: rgba(245, 176, 65, 0.24);
+}
+
+.gg-dash-preview-box {
+  spacing: 8px;
+}
+
+.gg-dash-preview-label {
+  color: #ffffff;
+  font-weight: 600;
+  max-width: 160px;
+}
+
+/* macOS-style traffic-light window controls (GJS chrome actors). */
+.gg-window-controls {
+  spacing: 8px;
+}
+
+.gg-wc-button {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.22);
+  padding: 0;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.30),
+              0 1px 3px rgba(0, 0, 0, 0.28);
+  transition-duration: 140ms;
+}
+
+.gg-wc-red {
+  background-color: #ff5f57;
+}
+
+.gg-wc-yellow {
+  background-color: #febc2e;
+}
+
+.gg-wc-green {
+  background-color: #28c840;
+}
+
+.gg-wc-button:hover {
+  filter: brightness(1.12);
+}
+
+.gg-wc-glyph {
+  color: rgba(0, 0, 0, 0.62);
+  font-size: 10pt;
+  font-weight: bold;
+  opacity: 0;
+  transition-duration: 140ms;
+}
+
+.gg-wc-button:hover .gg-wc-glyph {
+  opacity: 1;
+}
+
+.gg-wc-menu {
+  background-color: rgba(30, 27, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  border-radius: 12px;
+  padding: 6px;
+  spacing: 2px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+}
+
+.gg-wc-menu-item {
+  background-color: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 5px 10px;
+  min-width: 170px;
+  transition-duration: 120ms;
+}
+
+.gg-wc-menu-item:hover,
+.gg-wc-menu-item:focus {
+  background-color: rgba(245, 176, 65, 0.24);
+}
+
+.gg-wc-menu-label {
+  color: #ffffff;
+  font-weight: 600;
+  text-align: left;
+}
+

@@ -195,6 +195,12 @@ def check_environment():
 
 def source(name, staging, local, selection=None):
     slug, revision, patterns = SOURCES[name]
+    vendored = ROOT / "vendor" / name
+    if local is None and (vendored / "PINNED").is_file():
+        # Vendored copies ship in this repo, so installs need no network access.
+        if (vendored / "PINNED").read_text().split() != [slug, revision]:
+            raise RuntimeError(f"Vendored {name} does not match the pinned revision.")
+        return vendored
     checkout = local / name if local else staging / ("source-" + name)
     if local is None:
         print(f"Fetching {slug} at {revision[:9]}", flush=True)
