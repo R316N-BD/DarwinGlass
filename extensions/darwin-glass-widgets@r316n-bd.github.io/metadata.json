@@ -1,0 +1,9 @@
+{
+  "uuid": "darwin-glass-widgets@r316n-bd.github.io",
+  "name": "Darwin Glass Widgets",
+  "description": "An optional local clock and month calendar for the GNOME desktop.",
+  "url": "https://github.com/R316N-BD/DarwinGlass",
+  "settings-schema": "org.gnome.shell.extensions.darwin-glass-widgets",
+  "shell-version": ["48", "49", "50", "51"],
+  "version": 1
+}

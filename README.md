@@ -2,7 +2,7 @@
 
 High-fidelity macOS Tahoe desktop experience for GNOME Linux.
 
-Darwin Glass pairs Golden Gate's floating dock and glass panel with WhiteSur's GTK application theme and icons. The preset adds a translucent dock with running-app indicators, Downloads and Trash, left-aligned window buttons, and an original coastal wallpaper. An optional launcher comes from the macOS 26 GNOME bundle.
+Darwin Glass pairs Golden Gate's floating dock and glass panel with WhiteSur's GTK application theme and icons. The preset adds a translucent dock with running-app indicators, Downloads and Trash, left-aligned window buttons, and an original coastal wallpaper. An optional Spotlight launcher comes from the macOS 26 GNOME bundle. Optional clock and calendar cards sit on the wallpaper behind your windows.
 
 ## Desktop previews
 
@@ -10,7 +10,7 @@ Darwin Glass pairs Golden Gate's floating dock and glass panel with WhiteSur's G
 
 ![Golden Gate Quick Settings with Wi-Fi, Bluetooth, media controls, brightness and volume](previews/quick-settings.webp)
 
-The images are design mockups made with the project's wallpaper and WhiteSur icons. The installer, extension schema values, and rollback were checked in an isolated test environment. The live GNOME appearance and animations still need verification.
+The images are design mockups made with the project's wallpaper and WhiteSur icons. Live screenshots and a screencast are pending. See the [capture guide](previews/CAPTURE.md) for the scenes to record from a running GNOME session.
 
 ## Install on Ubuntu
 
@@ -22,22 +22,35 @@ Install the required utilities if they're missing:
 sudo apt install git dconf-cli libglib2.0-bin libglib2.0-dev-bin gtk-update-icon-cache xz-utils python3
 ```
 
-Open a terminal in this repository and run:
+Open a terminal in this repository and run the setup menu:
 
 ```sh
-python3 darwin-glass.py install --spotlight
+python3 darwin-glass.py setup
 ```
 
-Log out and back in. Press **Ctrl+Space** for Spotlight. If you had a Spotlight shortcut set previously, it will be reused. The installation uses the existing account and fetches pinned revisions from GitHub. The package setup above is the only step that needs sudo.
+Choose an appearance, motion level, launcher, widgets, and wallpaper, then log out and back in. The setup menu also has a **restore** option for an existing installation. For a command-line install with Spotlight and both widgets, use:
+
+```sh
+python3 darwin-glass.py install --spotlight --widgets both
+```
+
+The installation uses the existing account and fetches pinned revisions from GitHub. The package setup above is the only step that needs sudo.
 
 | Install option | Effect |
 | --- | --- |
-| `--spotlight` | Use Tahoe’s Spotlight launcher. Its search takes over GNOME’s overview search while the extension is active. Omit this option to keep native overview search. |
+| `--spotlight` | Connect the top-bar search button to Spotlight. Spotlight takes over GNOME’s overview search while active. Omit this option to keep native overview search. |
+| `--widgets clock`, `--widgets calendar`, or `--widgets both` | Install the optional desktop widgets with the selected cards visible. |
 | `--light` | Use WhiteSur Light and a pale glass dock. The default uses WhiteSur Dark. |
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
 | `--keep-wallpaper` | Keep the current background and picture mode. |
 
 The dock replaces Ubuntu Dock and temporarily suspends known overlapping docks, shell themes, blur effects, global menus and minimize effects. Configure dock position, motion, and panel opacity from **Extensions → Golden Gate GNOME → Preferences**. Global menu coverage depends on the app’s exported menu. WhiteSur styles GTK3 apps and supplies the icon theme. Modern libadwaita apps use their own styling and follow the color preference. GTK4 overrides, the display manager, Firefox profiles, fonts, keyboard layouts, pinned apps, and extension compatibility policies are outside the installer’s scope.
+
+## Desktop controls
+
+- **Search** opens Spotlight when installed, or GNOME Overview otherwise. Spotlight also opens with **Ctrl+Space** by default. Change the shortcut in its GNOME Extensions preferences.
+- **Quick Settings** uses GNOME’s Wi-Fi and Bluetooth controls. The **Sharing** tile opens GNOME Settings → Sharing.
+- **Clock and calendar** display local time and the current month. Each card has its own switch under **GNOME Extensions → Darwin Glass Widgets → Preferences**.
 
 ## Undo
 

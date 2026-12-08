@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.darwin-glass-widgets"
+          path="/org/gnome/shell/extensions/darwin-glass-widgets/">
+    <key name="show-clock" type="b">
+      <default>false</default>
+      <summary>Show the desktop clock</summary>
+    </key>
+    <key name="show-calendar" type="b">
+      <default>false</default>
+      <summary>Show the desktop calendar</summary>
+    </key>
+  </schema>
+</schemalist>
