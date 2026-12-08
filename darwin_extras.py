@@ -1,0 +1,428 @@
+"""Optional desktop appearance modules and reversible user-file changes."""
+
+import base64
+import configparser
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+from xml.etree import ElementTree
+
+LOCK = "darwin-glass-lock@r316n-bd.github.io"
+BLUR = "blur-my-shell@aunetx"
+GLASS_WIDGETS = "liquidglass-widgets@local"
+ORBIT = "global-menu@unmade.space"
+SHELL = "/org/gnome/shell/"
+DESKTOP = "/org/gnome/desktop/"
+APP_ORDER = (
+    "org.gnome.Nautilus.desktop", "firefox.desktop", "firefox_firefox.desktop",
+    "org.gnome.Calendar.desktop", "org.gnome.clocks.desktop", "org.gnome.Calculator.desktop",
+    "org.gnome.TextEditor.desktop", "org.gnome.Ptyxis.desktop", "org.gnome.Settings.desktop",
+)
+ICON_NAMES = {
+    "obsidian": ("obsidian.svg", "Obsidian.svg"),
+    "github-desktop": ("github-desktop.svg", "appimagekit-github-desktop.svg"),
+    "wireshark": ("org.wireshark.Wireshark.svg", "wireshark.svg"),
+    "liner": ("io.liner.Liner.svg", "Liner.svg"),
+    "libreoffice": ("libreoffice.svg", "libreoffice-startcenter.svg"),
+}
+# Each tuple contains the GTK accent and the dark/light dock tints.
+ACCENTS = {
+    "ocean": ("#23748c", "#152a40", "#e4eff8"),
+    "iris": ("#6851a1", "#291f44", "#ede5f8"),
+    "amber": ("#8c541e", "#392a23", "#f8ede0"),
+    "rose": ("#a34470", "#432537", "#f9e5ef"),
+}
+FIREFOX_PREF = b'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);'
+FIREFOX_PREF_LINE = re.compile(
+    rb'(?m)^[ \t]*user_pref\("toolkit\.legacyUserProfileCustomizations\.stylesheets",'
+    rb'[ \t]*(true|false)\);[ \t]*(?:\r?\n|$)'
+)
+
+
+class RawVariant(str):
+    """A value already serialized in GLib's GVariant notation."""
+
+
+def capture_file(path):
+    """Read a regular user file without following links."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None, 0o644
+    if not stat.S_ISREG(info.st_mode):
+        raise RuntimeError(f"Preserving non-regular configuration path {path}.")
+    return path.read_bytes(), stat.S_IMODE(info.st_mode)
+
+
+def digest(data):
+    return None if data is None else hashlib.sha256(data).hexdigest()
+
+
+def atomic_write(path, data, mode):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".darwin-glass-")
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            os.fchmod(stream.fileno(), mode)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def encode(data):
+    return None if data is None else base64.b64encode(data).decode()
+
+
+def plan_change(changes, path, old, mode, new, undo=None):
+    if old == new:
+        return
+    record = {"path": str(path), "before": encode(old),
+              "applied": digest(new), "mode": mode, "data": new}
+    if undo:
+        record["undo"] = [encode(value) for value in undo]
+    changes.append(record)
+
+
+def owned_file(changes, path, content):
+    old, mode = capture_file(path)
+    if old is not None:
+        raise RuntimeError(f"Preserving existing file {path}.")
+    plan_change(changes, path, old, mode, content)
+
+
+def restore_files(records):
+    for record in reversed(records):
+        path = Path(record["path"])
+        try:
+            current, current_mode = capture_file(path)
+        except RuntimeError as error:
+            print(error)
+            continue
+        saved = record["before"]
+        before = None if saved is None else base64.b64decode(saved)
+        if digest(current) == digest(before):
+            continue
+        if digest(current) != record["applied"]:
+            if current is not None and record.get("undo"):
+                needle, replacement = (base64.b64decode(value) for value in record["undo"])
+                if current.count(needle) == 1:
+                    atomic_write(path, current.replace(needle, replacement, 1), current_mode)
+            print(f"Kept later change to {path}")
+        elif before is None:
+            path.unlink()
+        else:
+            atomic_write(path, before, record["mode"])
+
+
+def firefox_profile(home, requested):
+    if requested:
+        path = requested.resolve()
+        if not path.is_dir() or not (path / "prefs.js").is_file():
+            raise RuntimeError("Choose a Firefox profile directory containing prefs.js.")
+        return path
+
+    roots = (home / ".mozilla/firefox", home / "snap/firefox/common/.mozilla/firefox",
+             home / ".var/app/org.mozilla.firefox/.mozilla/firefox")
+    candidates = set()
+    for root in roots:
+        ini = root / "profiles.ini"
+        if not ini.is_file():
+            continue
+        config = configparser.ConfigParser(interpolation=None)
+        config.read(ini, encoding="utf-8")
+        paths = {root / config[s]["Default"] for s in config
+                 if s.startswith("Install") and config[s].get("Default")}
+        if not paths:
+            paths = {root / config[s]["Path"] for s in config if s.startswith("Profile")
+                     and config[s].get("Default") == "1" and config[s].get("Path")}
+        candidates.update(p.resolve() for p in paths if (p / "prefs.js").is_file())
+
+    if len(candidates) == 1:
+        return candidates.pop()
+    if candidates:
+        print("Firefox profiles are ambiguous. Use --firefox-profile with the profile to style.")
+    else:
+        print("No initialized Firefox profile found. Open Firefox once and use --firefox-profile.")
+    return None
+
+
+def require_closed_firefox(profile):
+    # Linux Firefox takes an advisory fcntl lock and may leave the file behind.
+    if (profile / "lock").is_symlink():
+        target = os.readlink(profile / "lock")
+        pid = re.search(r"[+:](\d+)$", target)
+        if pid and (Path("/proc") / pid[1]).exists():
+            raise RuntimeError("Close Firefox before applying or removing its theme.")
+    for name in (".parentlock", "parent.lock"):
+        path = profile / name
+        if not path.is_file() or path.is_symlink():
+            continue
+        try:
+            with path.open("r+b") as stream:
+                fcntl.lockf(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise RuntimeError("Close Firefox before applying or removing its theme.") from error
+
+
+def prepare_firefox(changes, profile, appearance):
+    require_closed_firefox(profile)
+    chrome = profile / "chrome"
+    owned_file(changes, chrome / "darwin-glass.css", (appearance / "firefox.css").read_bytes())
+    target = chrome / "userChrome.css"
+    old, mode = capture_file(target)
+    content = old or b""
+    # Keep a UTF-8 BOM and a CSS @charset rule in their required positions.
+    bom = b"\xef\xbb\xbf" if content.startswith(b"\xef\xbb\xbf") else b""
+    content = content[len(bom):]
+    charset = re.match(rb'@charset\s+["\'][^"\']+["\'];[^\S\r\n]*(?:\r?\n|$)', content)
+    offset = charset.end() if charset else 0
+    import_rule = b'/* Darwin Glass */\n@import url("darwin-glass.css");\n'
+    plan_change(changes, target, old, mode, bom + content[:offset] + import_rule + content[offset:],
+                undo=(import_rule, b""))
+
+    target = profile / "user.js"
+    old, mode = capture_file(target)
+    pref_rule = b"\n// Darwin Glass\n" + FIREFOX_PREF + b"\n"
+    plan_change(changes, target, old, mode, (old or b"") + pref_rule, undo=(pref_rule, b""))
+    prefs, _ = capture_file(profile / "prefs.js")
+    previous = FIREFOX_PREF_LINE.search(prefs or b"")
+    return {"profile": str(profile), "preference": previous[1].decode() if previous else None}
+
+
+def restore_firefox_preference(record):
+    profile = Path(record["profile"])
+    path = profile / "prefs.js"
+    contents, mode = capture_file(path)
+    if not contents:
+        return
+    own_value = FIREFOX_PREF_LINE.search(contents)
+    previous = record["preference"]
+    if not own_value or own_value[1] != b"true" or previous == "true":
+        return
+    replacement = FIREFOX_PREF.replace(b"true);", b"false);") + b"\n" if previous == "false" else b""
+    atomic_write(path, FIREFOX_PREF_LINE.sub(replacement, contents, count=1), mode)
+
+
+def gtk_style(appearance, accent, buttons):
+    accent_css = ACCENTS[accent][0]
+    title_css = (appearance / f"{'traffic-lights' if buttons == 'traffic' else 'standard-controls'}.css").read_text()
+    return ((appearance / "gtk4.css").read_text().replace("@DARWIN_ACCENT@", accent_css)
+            .replace("@DARWIN_ON_ACCENT@", "#ffffff")
+            .replace("@DARWIN_BUTTONS@", title_css)).encode()
+
+
+def copy_gtk(source, target):
+    target.mkdir()
+    for directory in ("assets", "windows-assets"):
+        shutil.copytree(source / directory, target / directory)
+    for name in ("gtk-Light.css", "gtk-Dark.css"):
+        shutil.copy2(source / name, target / name)
+
+
+def prepare_gtk(changes, config, appearance, installed, args):
+    gtk = config / "gtk-4.0"
+    owned_file(changes, gtk / "darwin-glass.css", gtk_style(appearance, args.accent, args.controls))
+    selected = "Light" if args.light else "Dark"
+    for name, color in (("gtk.css", selected), ("gtk-dark.css", "Dark")):
+        target = gtk / name
+        old, mode = capture_file(target)
+        imports = ('/* Darwin Glass */\n'
+                   f'@import url("{(installed / f"gtk-{color}.css").as_uri()}");\n'
+                   '@import url("darwin-glass.css");\n').encode()
+        plan_change(changes, target, old, mode, imports + (old or b""), undo=(imports, b""))
+
+
+def icon_id_matches(app, name):
+    return re.search(r"(?<![a-z0-9])" + re.escape(app) + r"(?![a-z0-9])", name)
+
+
+def icon_overrides(changes, data, app_dirs, staged_icons, installed_icons):
+    candidates = {}
+    for folder in app_dirs:
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.glob("*.desktop")):
+            name = path.stem.casefold()
+            if path.name in candidates or not any(icon_id_matches(app, name) for app in ICON_NAMES):
+                continue
+            # System candidates must be Snap exports. AppImages register per-user files.
+            if folder != data / "applications" and "snapd" not in str(folder):
+                continue
+            candidates[path.name] = path
+
+    for name, source in candidates.items():
+        match = next(app for app in ICON_NAMES if icon_id_matches(app, source.stem.casefold()))
+        relative = next((Path("apps/scalable") / icon for icon in ICON_NAMES[match]
+                         if (staged_icons / "apps/scalable" / icon).is_file()), None)
+        if relative is None:
+            continue
+        target = data / "applications" / name
+        old, mode = capture_file(target)
+        entry = old if old is not None else source.read_bytes()
+        content = entry.decode("utf-8")
+        section = re.search(r"(?m)^\[Desktop Entry\]\s*\n(?P<body>.*?)(?=^\[|\Z)", content, re.S)
+        if not section:
+            continue
+        body = section["body"]
+        icon = "Icon=" + str(installed_icons / relative)
+        if "\n" in icon:
+            continue
+        original_icon = re.search(r"(?m)^Icon=[^\r\n]*", body)
+        if original_icon:
+            body = body[:original_icon.start()] + icon + body[original_icon.end():]
+            undo = (icon.encode(), original_icon[0].encode())
+        else:
+            body = icon + "\n" + body
+            undo = ((icon + "\n").encode(), b"")
+        updated = content[:section.start("body")] + body + content[section.end("body"):]
+        plan_change(changes, target, old, mode, updated.encode(), undo=undo)
+
+
+def desktop_dirs(data):
+    system = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    return (data / "applications", Path("/var/lib/snapd/desktop/applications"),
+            *(Path(path) / "applications" for path in system.split(":") if path))
+
+
+def desktop_settings(run, data):
+    schemas = set(run("gsettings", "list-schemas", capture=True).splitlines())
+    relocatable = set(run("gsettings", "list-relocatable-schemas", capture=True).splitlines())
+    values = {}
+    if shutil.which("fc-match"):
+        sans = run("fc-match", "--format=%{family}", "Inter", capture=True)
+        mono = run("fc-match", "--format=%{family}", "JetBrains Mono", capture=True)
+        if "Inter" in sans.split(","):
+            values.update({
+                DESKTOP + "interface/font-name": "Inter 11",
+                DESKTOP + "interface/document-font-name": "Inter 11",
+                DESKTOP + "wm/preferences/titlebar-font": "Inter Bold 11",
+            })
+        if "JetBrains Mono" in mono.split(","):
+            values[DESKTOP + "interface/monospace-font-name"] = "JetBrains Mono 11"
+    if "org.gnome.Ptyxis" in schemas and "org.gnome.Ptyxis.Profile" in relocatable:
+        identifier = run("gsettings", "get", "org.gnome.Ptyxis",
+                         "default-profile-uuid", capture=True).strip().strip("'")
+        if re.fullmatch(r"[A-Fa-f0-9-]{32,36}", identifier):
+            values[f"/org/gnome/Ptyxis/Profiles/{identifier}/opacity"] = 0.78
+    if "org.gnome.Terminal.ProfilesList" in schemas and "org.gnome.Terminal.Legacy.Profile" in relocatable:
+        identifier = run("gsettings", "get", "org.gnome.Terminal.ProfilesList",
+                         "default", capture=True).strip().strip("'")
+        if re.fullmatch(r"[A-Fa-f0-9-]{32,36}", identifier):
+            base = f"/org/gnome/terminal/legacy/profiles:/:{identifier}/"
+            keys = run("gsettings", "list-keys", "org.gnome.Terminal.Legacy.Profile:" + base,
+                       capture=True).splitlines()
+            if {"use-transparent-background", "background-transparency-percent"} <= set(keys):
+                values[base + "use-transparent-background"] = True
+                values[base + "background-transparency-percent"] = 22
+
+    launchers = [name for name in APP_ORDER
+                 if any((directory / name).is_file() for directory in desktop_dirs(data))]
+    if launchers:
+        positions = ", ".join(f"'{name}': <{{'position': <{index}>}}>"
+                              for index, name in enumerate(launchers))
+        values[SHELL + "app-picker-layout"] = RawVariant("[{" + positions + "}]")
+    return values
+
+
+def widget_settings(schema, enable_clock_calendar):
+    path = SHELL + "extensions/liquidglass-widgets/"
+    keys = ElementTree.parse(schema).getroot().findall(".//key")
+    enabled = {"timer-enabled", "music-enabled"}
+    if enable_clock_calendar:
+        enabled.update(("calendar-enabled", "clock-analog-enabled"))
+    return {path + key.attrib["name"]: key.attrib["name"] in enabled
+            for key in keys if key.attrib["name"].endswith("-enabled") and key.attrib["type"] == "b"}
+
+
+def blur_settings(config):
+    values = {}
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.read(config)
+    path = SHELL + "extensions/blur-my-shell/"
+    for key in ("pipelines", "settings-version"):
+        values[path + key] = RawVariant(parser["blur-my-shell"][key])
+    for area in ("overview", "appfolder", "panel", "dash-to-dock", "applications", "screenshot",
+                 "lockscreen", "window-list", "coverflow-alt-tab", "popup"):
+        values[path + area + "/blur"] = area in ("overview", "appfolder")
+    values[path + "appfolder/pipeline"] = "pipeline_liquid_glass"
+    values[path + "overview/pipeline"] = "pipeline_liquid_glass"
+    return values
+
+
+def expand_dock(extension, appearance, replace_once):
+    shutil.copy2(appearance / "app-grid.svg", extension / "darwin-app-grid.svg")
+    path = extension / "modules/dock.js"
+    replace_once(path, "const items = favCount + runningCount + rightCount;",
+                 "const items = favCount + runningCount + rightCount + 1;")
+    replace_once(path, "        for (const app of favs) {",
+                 """        const grid = new St.Button({
+            style_class: 'gg-dock-item',
+            reactive: true,
+            can_focus: true,
+            track_hover: true,
+            accessible_name: 'Show Applications',
+            child: new St.Icon({
+                gicon: new Gio.FileIcon({file: Gio.File.new_for_path(
+                    GLib.build_filenamev([this._core._extension.path, 'darwin-app-grid.svg']))}),
+                icon_size: this._effectiveIconSize,
+                style_class: 'gg-dock-icon',
+            }),
+        });
+        grid.connect('clicked', () => Main.overview.showApps());
+        this._box.add_child(grid);
+
+        for (const app of favs) {""")
+
+
+def expand_panel(extension, replace_once):
+    path = extension / "modules/topbar.js"
+    replace_once(path, "this._appLabel.text = app?.get_name?.() ?? idleLabel;",
+                 """this._appLabel.text = app?.get_id?.() === 'org.gnome.Nautilus.desktop'
+            ? 'Finder'
+            : app?.get_name?.() ?? idleLabel;""")
+    replace_once(path, """            const leftOrder = [system, appLabel, ...menuBar].filter(Boolean);
+            const rightOrder = [wifi, battery, search, quickSettings, dateMenu]""",
+                 """            const orbit = left.get_children().filter(actor => actor.first_child?._globalMenuButton);
+            const keyboard = panel.statusArea?.keyboard;
+            const inputBox = keyboard?.get_first_child();
+            if (inputBox && this._darwinInput?.get_parent() !== inputBox) {
+                this._darwinInput?.get_parent()?.remove_style_class_name('darwin-layout-labels');
+                this._darwinInput?.destroy();
+                this._darwinInput = new St.Label({
+                    text: '⌘', style_class: 'darwin-layout-glyph',
+                    y_align: Clutter.ActorAlign.CENTER,
+                });
+                inputBox.add_style_class_name('darwin-layout-labels');
+                inputBox.add_child(this._darwinInput);
+            }
+            const leftOrder = [system, appLabel, ...(orbit.length ? orbit : menuBar)].filter(Boolean);
+            const rightOrder = [wifi, battery, search, keyboard?.container, quickSettings, dateMenu]""")
+    replace_once(path, """    _destroyActors() {
+        const panel = Main.panel;""",
+                 """    _destroyActors() {
+        this._darwinInput?.get_parent()?.remove_style_class_name('darwin-layout-labels');
+        this._darwinInput?.destroy();
+        this._darwinInput = null;
+        const panel = Main.panel;""")
+    with (extension / "stylesheet.css").open("a") as stream:
+        stream.write("""
+.darwin-layout-labels StLabel {
+    color: transparent;
+    font-size: 0;
+    padding: 0;
+}
+.darwin-layout-labels .darwin-layout-glyph {
+    color: #f3f6fa;
+    font-size: 13px;
+    padding: 0 3px;
+}
+""")

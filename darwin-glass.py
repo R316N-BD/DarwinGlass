@@ -15,9 +15,12 @@ import tempfile
 from types import SimpleNamespace
 import uuid
 
+import darwin_extras as extras
+
 ROOT = Path(__file__).resolve().parent
 HOME = Path.home()
 DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
 STATE_HOME = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
 STATE = STATE_HOME / "darwin-glass"
 JOURNAL = STATE / "installation.json"
@@ -81,6 +84,8 @@ def strings(value):
 
 
 def variant(value):
+    if isinstance(value, extras.RawVariant):
+        return value
     body = json.dumps(value, ensure_ascii=False)
     return "@as " + body if isinstance(value, list) else body
 
@@ -94,7 +99,7 @@ def save(state):
     os.replace(name, JOURNAL)
 
 
-def source(name, staging, local):
+def source(name, staging, local, selection=None):
     slug, revision, patterns = SOURCES[name]
     checkout = local / name if local else staging / ("source-" + name)
     if local is None:
@@ -105,7 +110,7 @@ def source(name, staging, local):
         run("git", "config", "remote.origin.promisor", "true", cwd=checkout)
         run("git", "config", "remote.origin.partialclonefilter", "blob:none", cwd=checkout)
         run("git", "fetch", "-q", "--depth=1", "--filter=blob:none", "origin", revision, cwd=checkout)
-        run("git", "sparse-checkout", "set", "--no-cone", *patterns, cwd=checkout)
+        run("git", "sparse-checkout", "set", "--no-cone", *(selection or patterns), cwd=checkout)
         run("git", "checkout", "-q", "--detach", revision, cwd=checkout)
     if run("git", "rev-parse", "HEAD", capture=True, cwd=checkout).strip() != revision:
         raise RuntimeError(f"{checkout} must be checked out at {revision}")
@@ -117,7 +122,8 @@ def stage_extension(src, dst, shell, expected_uuid):
     if meta["uuid"] != expected_uuid or shell not in meta["shell-version"]:
         raise RuntimeError(f"{expected_uuid} does not declare compatibility with GNOME {shell}.")
     shutil.copytree(src, dst, symlinks=True, ignore=shutil.ignore_patterns("gschemas.compiled"))
-    run("glib-compile-schemas", "--strict", dst / "schemas")
+    if (dst / "schemas").is_dir():
+        run("glib-compile-schemas", "--strict", dst / "schemas")
 
 
 def replace_once(path, before, after):
@@ -169,14 +175,16 @@ def settings(args, theme, icon, wallpaper):
         DESKTOP + "interface/gtk-theme": theme,
         DESKTOP + "interface/icon-theme": icon,
         DESKTOP + "interface/color-scheme": "prefer-light" if args.light else "prefer-dark",
-        DESKTOP + "wm/preferences/button-layout": "close,minimize,maximize:",
+        DESKTOP + "wm/preferences/button-layout": (
+            "close,minimize,maximize:" if args.window_buttons == "left" else ":minimize,maximize,close"
+        ),
     }
     if not args.keep_wallpaper:
         for variant in ("picture-uri", "picture-uri-dark"):
             values[DESKTOP + "background/" + variant] = wallpaper.as_uri()
         values[DESKTOP + "background/picture-options"] = "zoom"
     values.update({GG_SETTINGS + key: value for key, value in {
-        "enabled-modules": ["topbar", "dock"] if gentle else ["topbar", "dock", "shell-blur"],
+        "enabled-modules": ["topbar", "dock"] if gentle or args.expanded else ["topbar", "dock", "shell-blur"],
         "topbar-opacity": 0.64 if gentle else 0.39,
         "topbar-blur-sigma": 0 if gentle else 30,
         "topbar-idle-label": "Desktop",
@@ -189,7 +197,7 @@ def settings(args, theme, icon, wallpaper):
         "dock-dodge": True,
         "dock-indicator-style": "dot",
         "dock-liquid-glass": True,
-        "dock-liquid-glass-color": "#e4eff8" if args.light else "#152a40",
+        "dock-liquid-glass-color": extras.ACCENTS[args.accent][2 if args.light else 1],
         "dock-liquid-glass-alpha": 0.73 if gentle else 0.48,
         "dock-liquid-glass-highlight": 0.38 if gentle else 0.60,
         "dock-liquid-glass-bounce": not gentle,
@@ -210,7 +218,7 @@ def settings(args, theme, icon, wallpaper):
     return values
 
 
-def extension_lists(args):
+def extension_lists(args, additions):
     activate = [GG]
     suspend = list(CONFLICTS)
     if args.spotlight:
@@ -218,6 +226,8 @@ def extension_lists(args):
         suspend.append("search-light@icedman.github.com")
     if args.widgets:
         activate.append(WIDGETS)
+    activate.extend(additions)
+    suspend = [uuid for uuid in suspend if uuid not in activate]
     active_values, disabled_values = [
         strings(run("gsettings", "get", "org.gnome.shell", key, capture=True).strip())
         for key in EXT_LISTS
@@ -235,6 +245,12 @@ def extension_lists(args):
 
 
 def rollback(state, journal=JOURNAL, interrupted=False):
+    firefox = state.get("firefox")
+    if firefox:
+        extras.require_closed_firefox(Path(firefox["profile"]))
+    extras.restore_files(state.get("files", ()))
+    if firefox and not interrupted:
+        extras.restore_firefox_preference(firefox)
     for key, record in reversed(list(state["keys"].items())):
         current = read_key(key)
         if interrupted or current == record["applied"]:
@@ -282,12 +298,22 @@ def apply(args):
     icon = f"{icon_base}-{color.lower()}"
     icons = [icon_base, f"{icon_base}-light", f"{icon_base}-dark"]
     extensions = DATA / "gnome-shell/extensions"
+    additions = []
+    if args.expanded:
+        additions.extend((extras.LOCK, extras.ORBIT))
+        if not args.reduced_motion:
+            additions.append(extras.BLUR)
+            if match[1] in {"48", "49", "50"}:
+                additions.append(extras.GLASS_WIDGETS)
+            else:
+                print("The enhanced widget bundle declares GNOME 48–50. Darwin Glass widgets remain available.")
     dirs = [DATA / "themes" / theme, *(DATA / "icons" / name for name in icons),
             DATA / "darwin-glass", extensions / GG]
     if args.spotlight:
         dirs.append(extensions / SPOTLIGHT)
     if args.widgets:
         dirs.append(extensions / WIDGETS)
+    dirs.extend(extensions / uuid for uuid in additions)
     for target in dirs:
         if os.path.lexists(target):
             raise RuntimeError(f"An existing installation occupies {target}. Preserve or move it before proceeding.")
@@ -328,24 +354,68 @@ def apply(args):
         golden = source("golden-gate", staging, args.sources)
         stage_extension(golden / "core/extension", staging / GG, match[1], GG)
         integrate_panel(staging / GG / "modules/topbar.js")
+        if args.expanded:
+            extras.expand_dock(staging / GG, ROOT / "appearance", replace_once)
+            extras.expand_panel(staging / GG, replace_once)
         for notice in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
             shutil.copy2(golden / notice, staging / GG / notice)
         staged_paths = [staged_theme, *(staged_icons / name for name in icons), assets, staging / GG]
+        tahoe_paths = [f"/extensions/{extension_id}/" for extension_id in additions if extension_id != extras.LOCK]
         if args.spotlight:
-            tahoe = source("tahoe", staging, args.sources)
+            tahoe_paths.append(f"/extensions/{SPOTLIGHT}/")
+        if args.expanded:
+            tahoe_paths.extend(("/configs/gtk-4.0/gtk-Light.css", "/configs/gtk-4.0/gtk-Dark.css",
+                                "/configs/gtk-4.0/assets/", "/configs/gtk-4.0/windows-assets/",
+                                "/icons/MacOS-Like-Dark/apps/scalable/Liner.svg"))
+        if extras.BLUR in additions:
+            tahoe_paths.append("/configs/extensions.dconf")
+        tahoe = source("tahoe", staging, args.sources, tahoe_paths) if tahoe_paths else None
+        if args.spotlight:
             stage_extension(tahoe / "extensions" / SPOTLIGHT, staging / SPOTLIGHT, match[1], SPOTLIGHT)
             integrate_spotlight(staging / SPOTLIGHT / "extension.js")
             staged_paths.append(staging / SPOTLIGHT)
         if args.widgets:
             stage_extension(ROOT / "extensions" / WIDGETS, staging / WIDGETS, match[1], WIDGETS)
             staged_paths.append(staging / WIDGETS)
+        for extension_id in additions:
+            root = ROOT if extension_id == extras.LOCK else tahoe
+            stage_extension(root / "extensions" / extension_id, staging / extension_id, match[1], extension_id)
+            if extension_id == extras.ORBIT:
+                # Darwin Glass manages this actor and its cleanup.
+                replace_once(staging / extension_id / "extension.js", "        _applyMacKeyboardIcon();\n", "")
+            staged_paths.append(staging / extension_id)
+
+        files = []
+        firefox = None
+        if args.expanded or args.firefox_profile:
+            profile = extras.firefox_profile(HOME, args.firefox_profile)
+            if profile:
+                firefox = extras.prepare_firefox(files, profile, ROOT / "appearance")
 
         values = settings(args, theme, icon, DATA / "darwin-glass/darwin-glass.svg")
-        lists = extension_lists(args)
+        if args.expanded:
+            extras.copy_gtk(tahoe / "configs/gtk-4.0", assets / "mactahoe-gtk4")
+            liner = tahoe / "icons/MacOS-Like-Dark/apps/scalable/Liner.svg"
+            if liner.is_file():
+                shutil.copy2(liner, staged_icons / icon_base / "apps/scalable/Liner.svg")
+                run("gtk-update-icon-cache", "-f", staged_icons / icon_base)
+            extras.prepare_gtk(files, CONFIG, ROOT / "appearance", DATA / "darwin-glass/mactahoe-gtk4", args)
+            extras.icon_overrides(files, DATA, extras.desktop_dirs(DATA),
+                                  staged_icons / icon_base, DATA / "icons" / icon_base)
+            values.update(extras.desktop_settings(run, DATA))
+            values[SHELL + "extensions/global-menu/hide-app-name"] = True
+            values[SHELL + "extensions/global-menu/hide-workspace-indicator"] = False
+            if extras.BLUR in additions:
+                values.update(extras.blur_settings(tahoe / "configs/extensions.dconf"))
+            if extras.GLASS_WIDGETS in additions:
+                schema = staging / extras.GLASS_WIDGETS / "schemas" / "org.gnome.shell.extensions.liquidglass-widgets.gschema.xml"
+                values.update(extras.widget_settings(schema, not args.widgets))
+        lists = extension_lists(args, additions)
         for key, (_, after) in lists.items():
             values[key] = after
         owner = uuid.uuid4().hex
-        state = {"phase": "installing", "owner": owner, "paths": [], "keys": {}}
+        state = {"phase": "installing", "owner": owner, "paths": [], "keys": {}, "files": [],
+                 "firefox": firefox}
         save(state)
         try:
             for staged, target in zip(staged_paths, dirs, strict=True):
@@ -356,6 +426,16 @@ def apply(args):
                 if os.path.lexists(target):
                     raise RuntimeError(f"Destination appeared during installation: {target}")
                 staged.rename(target)
+            for change in files:
+                target = Path(change["path"])
+                current, mode = extras.capture_file(target)
+                expected = change["before"]
+                if expected != extras.encode(current):
+                    raise RuntimeError(f"Configuration changed while staging {target}.")
+                content = change["data"]
+                state["files"].append({key: value for key, value in change.items() if key != "data"})
+                save(state)
+                extras.atomic_write(target, content, mode)
             for key, value in values.items():
                 change = {"before": read_key(key), "applied": None}
                 if key in lists:
@@ -378,6 +458,8 @@ def apply(args):
     print("Darwin Glass installed. Log out and back in to load the new Shell extensions.")
     if args.spotlight:
         print("Open Spotlight from the top-bar search button or with Ctrl+Space.")
+    if firefox:
+        print("Restart Firefox to load its Darwin Glass toolbar.")
     if args.widgets:
         print("Toggle each widget in GNOME Extensions → Darwin Glass Widgets → Preferences.")
 
@@ -425,10 +507,15 @@ def setup(journal):
     spotlight = choose("Top-bar search", ("spotlight", "gnome"), "spotlight") == "spotlight"
     widgets = choose("Desktop widgets", ("none", "clock", "calendar", "both"), "none")
     keep_wallpaper = choose("Wallpaper", ("darwin", "keep"), "darwin") == "keep"
+    expanded = choose("Desktop modules", ("standard", "expanded"), "standard") == "expanded"
+    accent = choose("Accent", tuple(extras.ACCENTS), "ocean") if expanded else "ocean"
+    window_buttons = choose("Window buttons", ("left", "right"), "left") if expanded else "left"
     if choose("Apply these settings?", ("yes", "no"), "yes") == "yes":
         apply(SimpleNamespace(light=light, reduced_motion=reduced_motion, spotlight=spotlight,
                               widgets=None if widgets == "none" else widgets,
-                              keep_wallpaper=keep_wallpaper, sources=None))
+                              keep_wallpaper=keep_wallpaper, sources=None, expanded=expanded,
+                              accent=accent, window_buttons=window_buttons, controls="traffic",
+                              firefox_profile=None))
 
 
 def main():
@@ -441,6 +528,16 @@ def main():
     install.add_argument("--spotlight", action="store_true", help="use Tahoe's Spotlight instead of overview search")
     install.add_argument("--widgets", choices=("clock", "calendar", "both"),
                          help="add optional desktop widgets with independent toggles")
+    install.add_argument("--expanded", action="store_true",
+                         help="add GTK4, browser, launcher, menu, lock screen, and desktop extras")
+    install.add_argument("--accent", choices=tuple(extras.ACCENTS), default="ocean",
+                         help="choose the dock tint and expanded GTK4 accent")
+    install.add_argument("--window-buttons", choices=("left", "right"), default="left",
+                         help="choose which side the window buttons appear on")
+    install.add_argument("--controls", choices=("traffic", "standard"), default="traffic",
+                         help="choose the expanded GTK4 button style")
+    install.add_argument("--firefox-profile", type=Path,
+                         help="exact Firefox profile directory to style")
     install.add_argument("--sources", type=lambda path: Path(path).resolve(),
                          help="use existing checkouts at the pinned commits")
     actions.add_parser("setup", help="choose a preset or restore your desktop using a menu")

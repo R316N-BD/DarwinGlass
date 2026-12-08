@@ -1,0 +1,22 @@
+headerbar windowcontrols button.close,
+headerbar windowcontrols button.minimize,
+headerbar windowcontrols button.maximize,
+headerbar windowcontrols button.close:hover,
+headerbar windowcontrols button.minimize:hover,
+headerbar windowcontrols button.maximize:hover,
+headerbar windowcontrols button.close:active,
+headerbar windowcontrols button.minimize:active,
+headerbar windowcontrols button.maximize:active,
+headerbar windowcontrols button.close:backdrop,
+headerbar windowcontrols button.minimize:backdrop,
+headerbar windowcontrols button.maximize:backdrop,
+headerbar windowcontrols button.close:backdrop:hover,
+headerbar windowcontrols button.minimize:backdrop:hover,
+headerbar windowcontrols button.maximize:backdrop:hover {
+  background-image: none;
+  background-color: alpha(currentColor, 0.12);
+  color: @headerbar_fg_color;
+  border-radius: 6px;
+  min-width: 23px;
+  min-height: 23px;
+}

@@ -1,0 +1,14 @@
+windowcontrols button.close,
+windowcontrols button.minimize,
+windowcontrols button.maximize {
+  border-radius: 50%;
+  min-width: 19px;
+  min-height: 19px;
+  padding: 0;
+  color: #20222a;
+}
+windowcontrols button.close { background-color: #f58b85; }
+windowcontrols button.minimize { background-color: #f5c877; }
+windowcontrols button.maximize { background-color: #83ca9e; }
+windowcontrols button:hover { box-shadow: inset 0 0 0 2px alpha(currentColor, 0.48); }
+windowcontrols button:backdrop { opacity: 0.62; }

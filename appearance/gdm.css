@@ -1,0 +1,13 @@
+/* Darwin Glass greeter — authentication and layout are supplied by GDM. */
+#lockDialogGroup {
+  background-color: #102235;
+  background-image: url("resource:///org/gnome/shell/theme/darwin-glass-greeter.svg");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+}
+
+.login-dialog .modal-dialog-button,
+.login-dialog .login-dialog-back-button {
+  border-radius: 14px;
+}

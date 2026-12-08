@@ -34,7 +34,7 @@ Choose an appearance, motion level, launcher, widgets, and wallpaper, then log o
 python3 darwin-glass.py install --spotlight --widgets both
 ```
 
-The installation uses the existing account and fetches pinned revisions from GitHub. The package setup above is the only step that needs sudo.
+The installation uses the existing account and fetches pinned revisions from GitHub. The standard and expanded desktop installers run in your user account. The GDM greeter has a separate system command.
 
 | Install option | Effect |
 | --- | --- |
@@ -43,8 +43,53 @@ The installation uses the existing account and fetches pinned revisions from Git
 | `--light` | Use WhiteSur Light and a pale glass dock. The default uses WhiteSur Dark. |
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
 | `--keep-wallpaper` | Keep the current background and picture mode. |
+| `--expanded` | Add Firefox, MacTahoe GTK4, the app-grid launcher, icon overrides, Orbit menus, the themed GNOME lock screen, and desktop extras. |
+| `--accent` (`ocean`, `iris`, `amber`, `rose`) | Choose the dock tint and expanded GTK4 accent. |
+| `--window-buttons left` or `right` | Choose the side for window controls. |
+| `--controls traffic` or `standard` | Choose expanded GTK4 title-button styling. |
+| `--firefox-profile PATH` | Style the selected Firefox profile. Can also be set on a standard install. |
 
-The dock replaces Ubuntu Dock and temporarily suspends known overlapping docks, shell themes, blur effects, global menus and minimize effects. Configure dock position, motion, and panel opacity from **Extensions → Golden Gate GNOME → Preferences**. Global menu coverage depends on the app’s exported menu. WhiteSur styles GTK3 apps and supplies the icon theme. Modern libadwaita apps use their own styling and follow the color preference. GTK4 overrides, the display manager, Firefox profiles, fonts, keyboard layouts, pinned apps, and extension compatibility policies are outside the installer’s scope.
+The dock replaces Ubuntu Dock and temporarily suspends known overlapping docks, shell themes, blur effects, global menus and minimize effects. Configure dock position, motion, and panel opacity from **Extensions → Golden Gate GNOME → Preferences**. Global menu coverage depends on the app’s exported menu. WhiteSur styles GTK3 apps and supplies the icon theme. The expanded options below cover GTK4, Firefox, and the additional desktop features.
+
+## Expanded appearance
+
+Close Firefox before applying or removing its toolbar. If you already installed Darwin Glass, run the **restore** action in setup before installing the expanded preset.
+
+```sh
+python3 darwin-glass.py install --expanded --spotlight --widgets both --accent ocean
+```
+
+| Feature | Behavior |
+| --- | --- |
+| Firefox | Adds a compact Darwin Glass toolbar, rounded address bar, and light and dark tab styling. If a single default Firefox profile is found, it is selected automatically. Pass `--firefox-profile` for a specific regular, Snap, or Flatpak profile. Firefox shows the change after restart. |
+| GTK4 and libadwaita | Uses the fork's MacTahoe GTK4 theme with the chosen Darwin Glass accent. The installer adds managed imports to the user's GTK configuration. `--controls standard` switches the GTK4 header buttons to a neutral appearance. |
+| Typography | Applies the open fonts Inter and JetBrains Mono when installed. On Ubuntu the packages are `fonts-inter` and `fonts-jetbrains-mono`. |
+| Dock and app grid | Adds an original Show Applications button to the Golden Gate dock and orders a set of common installed apps first in GNOME’s app grid. |
+| Snap and AppImage icons | Applies per-user overrides for detected Obsidian, GitHub Desktop, Wireshark, Liner, and LibreOffice entries that have matching icons. AppImages need an existing desktop entry. |
+| Lock screen | Styles the native GNOME lock-screen clock and surfaces with Darwin Glass colors. GNOME handles unlocking. |
+| Terminal | Sets 78% opacity for the current Ptyxis profile or a GNOME Terminal build that exposes background transparency. Open the terminal once so it has a profile. |
+| Glass effects and widgets | Uses the fork’s refraction pipeline in the overview and app folders. The extended widgets include a timer, media controls, clock, calendar, and optional weather in their preferences. The bundled widgets declare GNOME 48–50 compatibility. On GNOME 51, use the Darwin Glass clock and calendar. Reduced motion omits the extra effects and widget bundle. |
+| Global menu and keyboard | Installs Orbit’s global menu alongside Golden Gate. Shows **Finder** while Nautilus is active and a **⌘** glyph for the native input-source menu when several layouts are configured. Orbit provides fallback menus. Exported app menus use [Orbit’s companion daemon](https://github.com/Unmade760/orbit-global-menu#installing-the-daemon). |
+
+For example, choose `--accent iris --window-buttons right --controls standard` when installing to change the accent and header controls. Existing user styles can override the expanded CSS. Close affected apps before switching presets or restoring the desktop.
+
+## Optional Ubuntu login screen
+
+The login screen is system-wide. This separate command is for Ubuntu installations where GDM uses the `gdm-theme.gresource` alternative. It compiles a new alternative based on the active theme and records the previous selection. It does not modify the distro’s theme package or restart GDM.
+
+```sh
+sudo apt install libglib2.0-dev
+python3 darwin-greeter.py status
+sudo python3 darwin-greeter.py install
+```
+
+The greeter appears the next time GDM starts. Restore it separately from the user theme:
+
+```sh
+sudo python3 darwin-greeter.py remove
+```
+
+A non-administrative build test is available with `python3 darwin-greeter.py build BASE.gresource OUTPUT.gresource`.
 
 ## Desktop controls
 
@@ -66,7 +111,7 @@ Log out and back in after removing. Removal restores the settings captured at in
 | Component | Source |
 | --- | --- |
 | Dock, panel, preferences, and shell blur | [Golden Gate GNOME](https://github.com/CarmiMbantu/golden-gate-gnome/tree/a3a40adef4248c96531d536d0f4a4415de767c2f) |
-| Optional launcher | [Spotlight from MacOS-26-Gnome](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d/extensions/spotlight%40nin) |
+| Expanded app styling, refraction, widgets, Orbit menus, and optional launcher | [MacOS-26-Gnome pinned source](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d) and [Spotlight](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d/extensions/spotlight%40nin) |
 | GTK theme | [WhiteSur GTK](https://github.com/vinceliuice/WhiteSur-gtk-theme/tree/d5782652d412137e26fb8ff55b55a5572e4c6995) |
 | Icons | [WhiteSur icons](https://github.com/vinceliuice/WhiteSur-icon-theme/tree/73d8040da51a9ed74e47c7366e7e9ff437601a5c) |
 
