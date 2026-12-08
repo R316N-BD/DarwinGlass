@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import uuid
 
 ROOT = Path(__file__).resolve().parent
@@ -23,9 +24,11 @@ JOURNAL = STATE / "installation.json"
 LEGACY_JOURNAL = STATE_HOME / "coastal-glass/installation.json"
 GG = "golden-gate-gnome@artdustudiolinux.dev"
 SPOTLIGHT = "spotlight@nin"
+WIDGETS = "darwin-glass-widgets@r316n-bd.github.io"
 SHELL = "/org/gnome/shell/"
 DESKTOP = "/org/gnome/desktop/"
 GG_SETTINGS = SHELL + "extensions/golden-gate-gnome/"
+WIDGET_SETTINGS = SHELL + "extensions/darwin-glass-widgets/"
 EXT_LISTS = ("enabled-extensions", "disabled-extensions")
 CONFLICTS = (
     "ubuntu-dock@ubuntu.com",
@@ -117,6 +120,49 @@ def stage_extension(src, dst, shell, expected_uuid):
     run("glib-compile-schemas", "--strict", dst / "schemas")
 
 
+def replace_once(path, before, after):
+    source_text = path.read_text()
+    if source_text.count(before) != 1:
+        raise RuntimeError(f"Unexpected upstream code in {path.name}.")
+    path.write_text(source_text.replace(before, after, 1))
+
+
+def integrate_panel(path):
+    replace_once(path, "title: 'AirDrop',\n            subtitle: 'Everyone',",
+                 "title: 'Sharing',\n            subtitle: 'GNOME Settings',")
+    replace_once(path, """                Main.overview.toggle();
+            } catch (e) {
+                this._logger?.warn(`Topbar search failed: ${e}`);""",
+                 """                const spotlight = Main.extensionManager.lookup('spotlight@nin')?.stateObj;
+                if (!spotlight?.toggleDarwinGlassSpotlight?.())
+                    Main.overview.toggle();
+            } catch (e) {
+                this._logger?.warn(`Topbar search failed: ${e}`);""")
+
+
+def integrate_spotlight(path):
+    replace_once(path, """    _grabShortcut(accelerator) {
+        this._keybindingManager.listenFor(accelerator, () => {
+            if (this._popup.visible)
+                this._popup.close();
+            else
+                this._popup.open();
+        });
+    }""", """    toggleDarwinGlassSpotlight() {
+        if (!this._popup)
+            return false;
+        if (this._popup.visible)
+            this._popup.close();
+        else
+            this._popup.open();
+        return true;
+    }
+
+    _grabShortcut(accelerator) {
+        this._keybindingManager.listenFor(accelerator, () => this.toggleDarwinGlassSpotlight());
+    }""")
+
+
 def settings(args, theme, icon, wallpaper):
     gentle = args.reduced_motion
     values = {
@@ -158,6 +204,9 @@ def settings(args, theme, icon, wallpaper):
     }.items()})
     if args.spotlight:
         values[SHELL + "extensions/spotlight/theme-preference"] = "default"
+    if args.widgets:
+        for widget in ("clock", "calendar"):
+            values[WIDGET_SETTINGS + "show-" + widget] = args.widgets in (widget, "both")
     return values
 
 
@@ -167,6 +216,8 @@ def extension_lists(args):
     if args.spotlight:
         activate.append(SPOTLIGHT)
         suspend.append("search-light@icedman.github.com")
+    if args.widgets:
+        activate.append(WIDGETS)
     active_values, disabled_values = [
         strings(run("gsettings", "get", "org.gnome.shell", key, capture=True).strip())
         for key in EXT_LISTS
@@ -235,6 +286,8 @@ def apply(args):
             DATA / "darwin-glass", extensions / GG]
     if args.spotlight:
         dirs.append(extensions / SPOTLIGHT)
+    if args.widgets:
+        dirs.append(extensions / WIDGETS)
     for target in dirs:
         if os.path.lexists(target):
             raise RuntimeError(f"An existing installation occupies {target}. Preserve or move it before proceeding.")
@@ -274,13 +327,18 @@ def apply(args):
         shutil.copytree(ROOT / "assets", assets)
         golden = source("golden-gate", staging, args.sources)
         stage_extension(golden / "core/extension", staging / GG, match[1], GG)
+        integrate_panel(staging / GG / "modules/topbar.js")
         for notice in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
             shutil.copy2(golden / notice, staging / GG / notice)
         staged_paths = [staged_theme, *(staged_icons / name for name in icons), assets, staging / GG]
         if args.spotlight:
             tahoe = source("tahoe", staging, args.sources)
             stage_extension(tahoe / "extensions" / SPOTLIGHT, staging / SPOTLIGHT, match[1], SPOTLIGHT)
+            integrate_spotlight(staging / SPOTLIGHT / "extension.js")
             staged_paths.append(staging / SPOTLIGHT)
+        if args.widgets:
+            stage_extension(ROOT / "extensions" / WIDGETS, staging / WIDGETS, match[1], WIDGETS)
+            staged_paths.append(staging / WIDGETS)
 
         values = settings(args, theme, icon, DATA / "darwin-glass/darwin-glass.svg")
         lists = extension_lists(args)
@@ -319,7 +377,58 @@ def apply(args):
             raise
     print("Darwin Glass installed. Log out and back in to load the new Shell extensions.")
     if args.spotlight:
-        print("Press Ctrl+Space for Spotlight, or change its shortcut in GNOME Extensions.")
+        print("Open Spotlight from the top-bar search button or with Ctrl+Space.")
+    if args.widgets:
+        print("Toggle each widget in GNOME Extensions → Darwin Glass Widgets → Preferences.")
+
+
+def choose(prompt, choices, default):
+    options = "/".join(choices)
+    while True:
+        answer = input(f"{prompt} ({options}) [{default}]: ").strip().lower()
+        if not answer:
+            return default
+        if answer in choices:
+            return answer
+        print(f"Choose one of: {options}")
+
+
+def show_status(state):
+    print(f"Darwin Glass state: {state['phase']}")
+    for path in state["paths"]:
+        print(f"  {path}")
+
+
+def restore(journal, state):
+    require(("gsettings", "dconf"))
+    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        raise RuntimeError("Run this from a terminal in your logged-in GNOME session.")
+    rollback(state, journal, interrupted=state["phase"] != "installed")
+    print("Previous settings restored. Log out and back in to unload the extensions.")
+
+
+def setup(journal):
+    print("Darwin Glass setup")
+    if journal.exists():
+        action = choose("Existing installation", ("status", "restore", "exit"), "exit")
+        if action == "exit":
+            return
+        state = json.loads(journal.read_text())
+        if action == "status":
+            show_status(state)
+        elif choose("Restore previous desktop?", ("yes", "no"), "no") == "yes":
+            restore(journal, state)
+        return
+
+    light = choose("Appearance", ("dark", "light"), "dark") == "light"
+    reduced_motion = choose("Motion", ("standard", "reduced"), "standard") == "reduced"
+    spotlight = choose("Top-bar search", ("spotlight", "gnome"), "spotlight") == "spotlight"
+    widgets = choose("Desktop widgets", ("none", "clock", "calendar", "both"), "none")
+    keep_wallpaper = choose("Wallpaper", ("darwin", "keep"), "darwin") == "keep"
+    if choose("Apply these settings?", ("yes", "no"), "yes") == "yes":
+        apply(SimpleNamespace(light=light, reduced_motion=reduced_motion, spotlight=spotlight,
+                              widgets=None if widgets == "none" else widgets,
+                              keep_wallpaper=keep_wallpaper, sources=None))
 
 
 def main():
@@ -330,8 +439,11 @@ def main():
     install.add_argument("--reduced-motion", action="store_true", help="reduce blur and dock animation")
     install.add_argument("--keep-wallpaper", action="store_true", help="keep the current desktop wallpaper")
     install.add_argument("--spotlight", action="store_true", help="use Tahoe's Spotlight instead of overview search")
+    install.add_argument("--widgets", choices=("clock", "calendar", "both"),
+                         help="add optional desktop widgets with independent toggles")
     install.add_argument("--sources", type=lambda path: Path(path).resolve(),
                          help="use existing checkouts at the pinned commits")
+    actions.add_parser("setup", help="choose a preset or restore your desktop using a menu")
     actions.add_parser("remove", help="restore previous settings and remove installed assets")
     actions.add_parser("status", help="show the installation state")
     args = parser.parse_args()
@@ -346,7 +458,9 @@ def main():
                 legacy_lock = locks.enter_context((LEGACY_JOURNAL.parent / "lock").open("a"))
                 fcntl.flock(legacy_lock, fcntl.LOCK_EX)
             journal = JOURNAL if JOURNAL.exists() else LEGACY_JOURNAL
-            if args.action == "install":
+            if args.action == "setup":
+                setup(journal)
+            elif args.action == "install":
                 if journal.exists():
                     raise RuntimeError("An installation already exists. Run remove before reinstalling Darwin Glass.")
                 apply(args)
@@ -355,15 +469,12 @@ def main():
             else:
                 state = json.loads(journal.read_text())
                 if args.action == "status":
-                    print(f"Darwin Glass state: {state['phase']}")
-                    for path in state["paths"]:
-                        print(f"  {path}")
+                    show_status(state)
                 else:
-                    require(("gsettings", "dconf"))
-                    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
-                        raise RuntimeError("Run this from a terminal in your logged-in GNOME session.")
-                    rollback(state, journal, interrupted=state["phase"] != "installed")
-                    print("Previous settings restored. Log out and back in to unload the extensions.")
+                    restore(journal, state)
+    except EOFError:
+        print("Darwin Glass setup cancelled.")
+        return 1
     except (RuntimeError, subprocess.CalledProcessError, OSError, ValueError, KeyboardInterrupt) as error:
         print(f"Darwin Glass: {error}", file=sys.stderr)
         return 1
