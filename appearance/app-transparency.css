@@ -1,0 +1,9 @@
+/* Darwin Glass: system-wide transparency for GTK4/libadwaita apps */
+/* Apply via GTK_THEME or gsettings gtk-theme variant */
+window, .background, popover, menu {
+    background-color: alpha(@theme_bg_color, 0.92);
+}
+/* Keep text readable */
+.view, textview, entry {
+    background-color: alpha(@theme_bg_color, 0.85);
+}
