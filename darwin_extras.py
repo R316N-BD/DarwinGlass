@@ -72,7 +72,31 @@ ICON_NAMES = {
     "liner": ("io.liner.Liner.svg", "Liner.svg"),
     "libreoffice": ("libreoffice.svg", "libreoffice-startcenter.svg"),
 }
+# Accent colours from GNOME-macOS-Tahoe's generate_accent_variants.py (MIT,
+# Copyright (c) 2025 Kayozxo). The hex values are reused; the script is not run.
+TAHOE_ACCENT_PALETTE = {
+    "blue": "#3b82f6", "green": "#10b981", "purple": "#8b5cf6", "pink": "#ec4899",
+    "orange": "#f59e0b", "red": "#ef4444", "teal": "#14b8a6", "indigo": "#6366f1",
+    "rose": "#f43f5e", "emerald": "#059669", "violet": "#7c3aed", "amber": "#d97706",
+    "cyan": "#06b6d4", "lime": "#84cc16", "sky": "#0ea5e9", "slate": "#64748b",
+}
+
+
+def _mix(colour, other, weight):
+    """Blend colour towards other by weight (0 keeps colour, 1 returns other)."""
+    a = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(other[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * weight):02x}" for x, y in zip(a, b))
+
+
+def _accent(colour):
+    # Dark dock tint: the accent pushed mostly towards near-black.
+    # Light dock tint: the accent pushed mostly towards white.
+    return (colour, _mix(colour, "#101418", 0.72), _mix(colour, "#ffffff", 0.88))
+
+
 # Each tuple contains the GTK accent and the dark/light dock tints.
+# The four hand-tuned accents come first and keep their original tints.
 ACCENTS = {
     **{key: (palette.accent, palette.dark, palette.light) for key, palette in PALETTES.items()},
     "ocean": ("#23748c", "#152a40", "#e4eff8"),
@@ -80,6 +104,8 @@ ACCENTS = {
     "amber": ("#8c541e", "#392a23", "#f8ede0"),
     "rose": ("#a34470", "#432537", "#f9e5ef"),
 }
+for _name, _colour in TAHOE_ACCENT_PALETTE.items():
+    ACCENTS.setdefault(_name, _accent(_colour))
 FIREFOX_PREF = b'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);'
 FIREFOX_PREF_LINE = re.compile(
     rb'(?m)^[ \t]*user_pref\("toolkit\.legacyUserProfileCustomizations\.stylesheets",'
