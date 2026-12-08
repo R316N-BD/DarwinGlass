@@ -17,8 +17,30 @@ LOCK = "darwin-glass-lock@r316n-bd.github.io"
 BLUR = "blur-my-shell@aunetx"
 GLASS_WIDGETS = "liquidglass-widgets@local"
 ORBIT = "global-menu@unmade.space"
+ROUNDED = "rounded-windows@marcosgt.github.io"
+USER_THEME = "user-theme@gnome-shell-extensions.gcampax.github.com"
+CURSOR_THEME = "MacTahoe-dark-cursors"
 SHELL = "/org/gnome/shell/"
 DESKTOP = "/org/gnome/desktop/"
+# Generic abstract artwork from the MacOS-26 bundle (no Apple product renders).
+WALLPAPER_EXTRAS = (
+    "red-black-material-8k-t2.jpeg",
+    "ipad-abstract-5k-m2.jpeg",
+    "color4bg_2026-11-12.png",
+)
+# google/fonts paths installed into ~/.local/share/fonts (both OFL licensed).
+FONT_FILES = (
+    "ofl/inter/Inter[opsz,wght].ttf",
+    "ofl/jetbrainsmono/JetBrainsMono[wght].ttf",
+    "ofl/jetbrainsmono/JetBrainsMono-Italic[wght].ttf",
+)
+FONT_LICENSES = ("ofl/inter/OFL.txt", "ofl/jetbrainsmono/OFL.txt")
+FONT_SETTINGS = {
+    DESKTOP + "interface/font-name": "Inter 11",
+    DESKTOP + "interface/document-font-name": "Inter 11",
+    DESKTOP + "wm/preferences/titlebar-font": "Inter Bold 11",
+    DESKTOP + "interface/monospace-font-name": "JetBrains Mono 11",
+}
 APP_ORDER = (
     "org.gnome.Nautilus.desktop", "firefox.desktop", "firefox_firefox.desktop",
     "org.gnome.Calendar.desktop", "org.gnome.clocks.desktop", "org.gnome.Calculator.desktop",
@@ -341,6 +363,16 @@ def widget_settings(schema, enable_clock_calendar):
         enabled.update(("calendar-enabled", "clock-analog-enabled"))
     return {path + key.attrib["name"]: key.attrib["name"] in enabled
             for key in keys if key.attrib["name"].endswith("-enabled") and key.attrib["type"] == "b"}
+
+
+def rounded_settings():
+    """macOS-style 25px window corners, including libadwaita/libhandy apps."""
+    path = SHELL + "extensions/rounded-windows/"
+    return {
+        path + "corner-radius": 25,
+        path + "skip-libadwaita-app": False,
+        path + "skip-libhandy-app": False,
+    }
 
 
 def blur_settings(config):
