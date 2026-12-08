@@ -752,7 +752,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         else:
             print("The installed AppIndicator extension does not declare support for this GNOME version.")
     if args.expanded:
-        additions.append(extras.ORBIT)
+        additions.extend((extras.ORBIT, extras.JUST_PERFECTION))
         if not args.reduced_motion:
             additions.append(extras.BLUR)
             if not args.disable_widgets:
@@ -1065,6 +1065,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             values.update(extras.desktop_settings(run, DATA))
             values[SHELL + "extensions/global-menu/hide-app-name"] = True
             values[SHELL + "extensions/global-menu/hide-workspace-indicator"] = False
+            # macOS has no Activities button, so hide GNOME's.
+            values[SHELL + "extensions/just-perfection/activities-button"] = False
             if extras.BLUR in additions:
                 values.update(extras.blur_settings(tahoe / "configs/extensions.dconf"))
             if extras.GLASS_WIDGETS in additions:
