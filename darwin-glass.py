@@ -81,6 +81,10 @@ EFFECTS = ("glass", "tilt", "holographic")
 MIN_FREE_BYTES = 500 * 1024 * 1024
 
 
+WALLPAPER_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
+FONT_TYPES = {".otf", ".ttf"}
+
+
 def run(*args, capture=False, cwd=None):
     return subprocess.run(
         args, check=True, text=True, stdout=subprocess.PIPE if capture else None, cwd=cwd
@@ -716,6 +720,16 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
     wallpaper = DATA / "darwin-glass" / palette.wallpaper
     accent = extras.ACCENTS[args.accent][0]
     base_theme = f"{'Tahoe' if args.app_theme == 'tahoe' else 'WhiteSur'}-{color}"
+    if args.app_theme != "tahoe" and args.solid:
+        # --solid selects WhiteSur's solid variant, which is less see-through.
+        base_theme += "-solid"
+    if args.font_dir and not args.font_name:
+        raise RuntimeError('--font-dir also needs --font-name, for example "SF Pro Display 11".')
+    fonts_user = sorted(path for path in args.font_dir.iterdir() if path.suffix.lower() in (".otf", ".ttf")) if args.font_dir else []
+    if args.font_dir and not fonts_user:
+        raise RuntimeError(f"No .otf or .ttf fonts found in {args.font_dir}.")
+    font_target = DATA / "fonts" / "darwin-glass" if fonts_user else None
+
     theme = f"Darwin-Glass-{base_theme}"
     icon_base = "Darwin-Glass-WhiteSur"
     icon = f"{icon_base}-{color.lower()}"
@@ -793,6 +807,9 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             suggestion = ("Preserve or move this folder before continuing." if args.replace_old else
                           "Use --replace-old for leftover Darwin Glass files.")
             raise RuntimeError(f"An existing installation occupies {target}. {suggestion}")
+
+    if font_target and os.path.lexists(font_target):
+        raise RuntimeError(f"An existing installation occupies {font_target}. Preserve or move it before proceeding.")
 
     if args.dry_run:
         print("Darwin Glass dry run — no changes will be made.\n")
@@ -893,6 +910,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 raise RuntimeError(f"WhiteSur did not build the expected icon theme {name}.")
         assets = staging / "wallpaper"
         shutil.copytree(ROOT / "assets", assets)
+        if args.wallpaper:
+            shutil.copy2(args.wallpaper, assets / wallpaper_name)
         golden = source("golden-gate", staging, args.sources)
         stage_extension(golden / "core/extension", staging / GG, shell_version, GG)
         integrate_panel(staging / GG)
@@ -972,6 +991,15 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             shutil.copy2(license_file, staged_theme_dir / "COPYING")
             staged_paths.append(staged_theme_dir)
 
+        if font_target:
+            # Fonts are copied into their own folder so removal can delete them.
+            staged_fonts = staging / "fonts"
+            staged_fonts.mkdir()
+            for font in fonts:
+                shutil.copy2(font, staged_fonts / font.name)
+            dirs.append(font_target)
+            staged_paths.append(staged_fonts)
+
         files = []
         if flatpak_configs:
             flatpak_theme = staging / "flatpak-theme"
@@ -998,6 +1026,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 name = f"{font_file.parent.name}-{font_file.name}" if relative in extras.FONT_LICENSES else font_file.name
                 extras.owned_file(files, DATA / "fonts" / name,
                                   font_file.read_bytes())
+        for font in fonts_user:
+            extras.owned_file(files, font_target / font.name, font.read_bytes())
         firefox = None
         if args.expanded or args.firefox_profile:
             profile = extras.firefox_profile(HOME, args.firefox_profile)
@@ -1013,6 +1043,10 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             values.update(extras.rounded_settings())
         if use_shell_theme:
             values[SHELL + "extensions/user-theme/name"] = f"Tahoe-{color}"
+        if font_target:
+            values[DESKTOP + "interface/font-name"] = args.font_name
+            values[DESKTOP + "interface/document-font-name"] = args.font_name
+            values[DESKTOP + "wm/preferences/titlebar-font"] = args.font_name
         if args.expanded:
             extras.copy_gtk(releases, assets / "mactahoe-gtk4", license_file, palette, accent)
             liner = tahoe / "icons/MacOS-Like-Dark/apps/scalable/Liner.svg"
@@ -1097,6 +1131,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                     "Fix the problem above, then run setup and choose restore."
                 ) from failure
             raise
+    if font_target and shutil.which("fc-cache"):
+        subprocess.run(["fc-cache", "-f", str(font_target)], check=False)
     print("Darwin Glass installed. Log out and back in to load the new Shell extensions.")
     if install_greeter:
         print("Reboot to load the new Ubuntu sign-in theme.")
@@ -1193,6 +1229,8 @@ def setup(journal, install_parser):
     options.extend(("--effect", choose("Effects", EFFECTS, "glass")))
     print("  iPhone pairs a Tahoe lake with cool blue. Ubuntu uses aubergine and orange. Cyber uses midnight tones and green.")
     options.extend(("--palette", choose("Colors", tuple(PALETTES), "iphone")))
+    if choose("Glass opacity", ("normal", "solid"), "normal") == "solid":
+        options.append("--solid")
     apply(install_options(install_parser.parse_args(options)))
 
 
@@ -1331,6 +1369,12 @@ def main(argv=None):
     setup_parser = actions.add_parser("setup", help="choose a preset or restore your desktop")
     setup_parser.add_argument("--terminal", action="store_true", help="open the text setup menu")
     actions.add_parser("gui", help="open the graphical installer")
+    install.add_argument("--solid", action="store_true",
+                         help="use WhiteSur's solid variant for a more opaque dock and panel")
+    install.add_argument("--font-dir", type=Path,
+                         help="install the .otf or .ttf fonts in this folder for your user account")
+    install.add_argument("--font-name",
+                         help='interface font, for example "SF Pro Display 11" (needs --font-dir)')
     actions.add_parser("remove", help="restore previous settings and remove installed assets")
     actions.add_parser("status", help="show the installation state")
     args = parser.parse_args(argv)

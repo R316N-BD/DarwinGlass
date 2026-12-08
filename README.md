@@ -94,6 +94,9 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--accent` (`iphone`, `ubuntu`, `cyber`, `ocean`, `iris`, `amber`, `rose`) | Override the palette's dock tint and GTK accents. |
 | `--window-buttons left` or `right` | Choose the side for window controls. |
 | `--controls traffic` or `standard` | Choose expanded GTK4 title-button styling. |
+| `--solid` | Use WhiteSur's solid variant, which is more opaque. |
+| `--wallpaper PATH` | Use your own image (png, jpg, jpeg, webp or svg) as the wallpaper. Can't be combined with `--keep-wallpaper`. |
+| `--font-dir PATH --font-name "NAME SIZE"` | Install the `.otf`/`.ttf` fonts in PATH for your account and use NAME as the interface font. Only install fonts whose licence allows it. |
 | `--firefox-profile PATH` | Style the selected Firefox profile. Can also be set on a standard install. |
 | `--rounded-corners` | Round application window corners (25px, includes libadwaita apps). The bundled extension declares GNOME 48–50 and is skipped on 51. |
 | `--cursor` | Install the macOS Tahoe-style dark cursor theme (MacTahoe cursors, pinned revision). |
