@@ -25,6 +25,7 @@ ROUNDED = "rounded-windows@marcosgt.github.io"
 USER_THEME = "user-theme@gnome-shell-extensions.gcampax.github.com"
 CURSOR_THEME = "MacTahoe-dark-cursors"
 FLATPAK_THEME_DIR = "darwin-glass-theme"
+JUST_PERFECTION = "just-perfection-desktop@just-perfection"
 SHELL = "/org/gnome/shell/"
 DESKTOP = "/org/gnome/desktop/"
 # Generic abstract artwork from the MacOS-26 bundle (no Apple product renders).
