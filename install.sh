@@ -48,4 +48,35 @@ fi
 # 5. Hand off to the installer. Default to the setup menu when no action is given.
 action="${1:-setup}"
 [ "$#" -gt 0 ] && shift
+
+if [ "$action" = "update" ]; then
+    # Pull first. If the pull fails, nothing is removed. The exec replaces this
+    # shell, so bash never reads on from the rewritten script.
+    git -C "$(dirname "$0")" pull --ff-only && exec bash "$0" apply-update "$@"
+    die "git pull failed. Nothing was removed; fix the pull and run update again."
+fi
+
+if [ "$action" = "apply-update" ]; then
+    # Remove the old version only if one is installed, then install the new one.
+    if python3 darwin-glass.py status 2>/dev/null | grep -q "^Darwin Glass state:"; then
+        echo "Removing the current installation..."
+        python3 darwin-glass.py remove
+    fi
+    exec bash "$0" full "$@"
+fi
+
+if [ "$action" = "full" ]; then
+    # Everything the project offers, with no questions. Only the login-screen step
+    # is opt-in, because it changes the login screen for the whole computer.
+    login=false
+    for arg in "$@"; do
+        [ "$arg" = "--with-login-screen" ] && login=true
+    done
+    python3 darwin-glass.py install --expanded --spotlight --widgets both
+    if [ "$login" = true ]; then
+        sudo python3 darwin-greeter.py install
+    fi
+    exit 0
+fi
+
 exec python3 darwin-glass.py "$action" "$@"

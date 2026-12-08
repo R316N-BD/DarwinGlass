@@ -24,6 +24,16 @@ cd DarwinGlass
 
 `install.sh` checks that you are in a supported GNOME session, installs any missing apt packages, then opens the setup menu. Anything after `./install.sh` is passed to `darwin-glass.py`, for example `./install.sh install --spotlight --widgets both`. Log out and back in to finish.
 
+## Update
+
+Once installed, one command pulls the latest code, removes the current installation and installs again with the same options as `./install.sh full`:
+
+```sh
+./install.sh update
+```
+
+If the pull fails, nothing is removed. The login screen is not touched by `update`. To change it, remove the old one with `sudo python3 darwin-greeter.py remove` and install it again. Log out and back in afterwards.
+
 ## Install on Ubuntu
 
 Use a terminal in the GNOME session you want to customize. The pinned Golden Gate extension declares GNOME Shell 48–51 compatibility. Run `gnome-shell --version` to check your version. Keep GNOME's Extensions switch enabled before installing.
