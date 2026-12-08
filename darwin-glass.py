@@ -1078,8 +1078,18 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 system.change_greeter("install", owner, palette=args.palette)
             state["phase"] = "installed"
             save(state)
-        except (Exception, KeyboardInterrupt):
-            rollback(state, interrupted=True)
+        except (Exception, KeyboardInterrupt) as failure:
+            try:
+                rollback(state, interrupted=True)
+            except Exception as cleanup:
+                # Rollback can refuse to run (for example, Firefox is open). Report both
+                # errors so the original cause is not hidden. The journal is kept, so
+                # `setup` -> restore can finish the cleanup later.
+                raise RuntimeError(
+                    f"Install failed ({type(failure).__name__}: {failure}). "
+                    f"Automatic cleanup also failed: {cleanup}. "
+                    "Fix the problem above, then run setup and choose restore."
+                ) from failure
             raise
     print("Darwin Glass installed. Log out and back in to load the new Shell extensions.")
     if install_greeter:
