@@ -1,0 +1,19 @@
+/* Darwin Glass — GTK 4 and libadwaita user appearance. */
+@define-color accent_bg_color @DARWIN_ACCENT@;
+@define-color accent_color @DARWIN_ACCENT@;
+@define-color accent_fg_color @DARWIN_ON_ACCENT@;
+
+:root {
+  --accent-bg-color: @DARWIN_ACCENT@;
+  --accent-color: @DARWIN_ACCENT@;
+  --accent-fg-color: @DARWIN_ON_ACCENT@;
+}
+
+headerbar {
+  box-shadow: inset 0 -1px alpha(currentColor, 0.10);
+}
+headerbar entry, headerbar button:not(.image-button) {
+  border-radius: 10px;
+}
+
+@DARWIN_BUTTONS@

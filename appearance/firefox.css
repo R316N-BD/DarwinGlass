@@ -1,0 +1,48 @@
+/* Darwin Glass — compact Firefox chrome with GNOME-friendly tabs. */
+:root {
+  --tab-min-height: 31px !important;
+  --toolbarbutton-border-radius: 9px !important;
+  --darwin-accent: light-dark(#226a87, #8bd4e4);
+  --darwin-surface: light-dark(#e7eff3, #182b36);
+  --darwin-outline: light-dark(#99b6c2, #52717f);
+}
+
+#navigator-toolbox {
+  background-color: var(--darwin-surface) !important;
+  border-bottom: 1px solid var(--darwin-outline) !important;
+}
+
+#TabsToolbar,
+#nav-bar {
+  background-color: transparent !important;
+}
+
+#nav-bar {
+  padding-block: 3px !important;
+}
+
+#urlbar-background {
+  border-radius: 14px !important;
+  border: 1px solid var(--darwin-outline) !important;
+  box-shadow: none !important;
+}
+
+#urlbar[focused] > #urlbar-background {
+  outline: 2px solid var(--darwin-accent) !important;
+  outline-offset: -2px;
+}
+
+.tabbrowser-tab .tab-background {
+  border-radius: 9px !important;
+  margin-block: 2px !important;
+}
+
+.tabbrowser-tab[selected] .tab-background {
+  border-bottom: 2px solid var(--darwin-accent) !important;
+}
+
+@media (prefers-contrast: more) {
+  #urlbar-background, .tabbrowser-tab[selected] .tab-background {
+    outline: 1px solid currentColor;
+  }
+}

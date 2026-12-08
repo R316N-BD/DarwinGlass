@@ -1,0 +1,9 @@
+{
+  "uuid": "darwin-glass-lock@r316n-bd.github.io",
+  "name": "Darwin Glass Lock Screen",
+  "description": "Darwin Glass colors for GNOME's native lock screen.",
+  "url": "https://github.com/R316N-BD/DarwinGlass",
+  "shell-version": ["48", "49", "50", "51"],
+  "session-modes": ["user", "unlock-dialog"],
+  "version": 1
+}
