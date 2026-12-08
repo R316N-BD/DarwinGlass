@@ -1,0 +1,384 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.golden-gate-gnome"
+          path="/org/gnome/shell/extensions/golden-gate-gnome/">
+
+    <key name="active-preset" type="s">
+      <default>'golden-gate-official'</default>
+      <summary>Active glass preset</summary>
+      <description>Identifier of the active Golden Gate glass preset.</description>
+    </key>
+
+    <key name="diagnostics-enabled" type="b">
+      <default>true</default>
+      <summary>Enable diagnostics</summary>
+      <description>Enable Golden Gate diagnostics logging.</description>
+    </key>
+
+    <key name="enabled-modules" type="as">
+      <default>[]</default>
+      <summary>Enabled modules</summary>
+      <description>List of enabled Golden Gate module identifiers.</description>
+    </key>
+
+    <key name="detected-conflicts" type="as">
+      <default>[]</default>
+      <summary>Detected conflicting extensions</summary>
+      <description>Last detected conflicting GNOME extensions.</description>
+    </key>
+
+    <key name="topbar-blur-sigma" type="i">
+      <default>30</default>
+      <range min="0" max="100"/>
+      <summary>Topbar blur sigma</summary>
+      <description>Blur intensity for the Golden Gate top bar background.</description>
+    </key>
+
+    <key name="topbar-opacity" type="d">
+      <default>0.30</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Topbar background opacity</summary>
+      <description>Background opacity for the Golden Gate top bar.</description>
+    </key>
+
+    <key name="topbar-button-radius" type="i">
+      <default>10</default>
+      <range min="0" max="40"/>
+      <summary>Topbar button radius</summary>
+      <description>Border radius for top bar buttons.</description>
+    </key>
+
+    <key name="topbar-brightness" type="d">
+      <default>0.82</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Topbar blur brightness</summary>
+      <description>Brightness of the topbar blur effect.</description>
+    </key>
+
+    <key name="topbar-menu-icon" type="s">
+      <default>'golden-gate-symbolic'</default>
+      <summary>System menu icon</summary>
+      <description>Icon name used by the macOS-style system menu in the top bar.</description>
+    </key>
+
+    <key name="topbar-idle-label" type="s">
+      <default>'Bureau'</default>
+      <summary>Idle application label</summary>
+      <description>Text shown in the top bar when no application has focus.</description>
+    </key>
+
+    <key name="topbar-app-menu-enabled" type="b">
+      <default>true</default>
+      <summary>Enable the global application menu</summary>
+      <description>Show the D-Bus backed application menu next to the active app name.</description>
+    </key>
+
+    <key name="dock-blur-sigma" type="i">
+      <default>3</default>
+      <range min="0" max="100"/>
+      <summary>Dock blur sigma</summary>
+      <description>Blur intensity for the Golden Gate dock background.</description>
+    </key>
+
+    <key name="dock-opacity" type="d">
+      <default>0.42</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Dock background opacity</summary>
+      <description>Background opacity for the Golden Gate dock.</description>
+    </key>
+
+    <key name="dock-radius" type="i">
+      <default>32</default>
+      <range min="0" max="64"/>
+      <summary>Dock corner radius</summary>
+      <description>Corner radius for the Golden Gate dock.</description>
+    </key>
+
+    <key name="dock-brightness" type="d">
+      <default>0.80</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Dock blur brightness</summary>
+      <description>Brightness of the dock blur effect.</description>
+    </key>
+
+    <key name="dock-icon-size" type="i">
+      <default>39</default>
+      <range min="20" max="96"/>
+      <summary>Dock icon size</summary>
+      <description>Icon size for dock application icons.</description>
+    </key>
+
+    <key name="dock-spacing" type="i">
+      <default>4</default>
+      <range min="0" max="48"/>
+      <summary>Dock spacing</summary>
+      <description>Spacing between dock items.</description>
+    </key>
+
+    <key name="dock-padding" type="i">
+      <default>1</default>
+      <range min="0" max="64"/>
+      <summary>Dock padding</summary>
+      <description>Inner padding of the dock.</description>
+    </key>
+
+    <key name="dock-edge-margin" type="i">
+      <default>0</default>
+      <range min="0" max="120"/>
+      <summary>Dock edge margin</summary>
+      <description>Margin between dock and screen edge.</description>
+    </key>
+
+    <key name="dock-magnification" type="d">
+      <default>1.09</default>
+      <range min="1.0" max="2.5"/>
+      <summary>Dock magnification</summary>
+      <description>Hover magnification scale for dock icons.</description>
+    </key>
+
+    <key name="dock-running-indicator" type="b">
+      <default>true</default>
+      <summary>Dock running indicator</summary>
+      <description>Show a running indicator under dock apps.</description>
+    </key>
+
+    <key name="dock-indicator-style" type="s">
+      <default>'dot'</default>
+      <summary>Dock indicator style</summary>
+      <description>Running indicator style: dot, dots (one per window), line, or none.</description>
+    </key>
+
+    <key name="dock-launch-animation" type="b">
+      <default>true</default>
+      <summary>Dock launch animation</summary>
+      <description>Animate the app icon when launching before the window appears.</description>
+    </key>
+
+    <key name="dock-launch-scale" type="d">
+      <default>1.25</default>
+      <range min="1.0" max="2.0"/>
+      <summary>Dock launch peak scale</summary>
+      <description>Peak icon scale during the launch bounce.</description>
+    </key>
+
+    <key name="dock-launch-bounce" type="d">
+      <default>6.0</default>
+      <range min="0.0" max="15.0"/>
+      <summary>Dock launch bounce angle</summary>
+      <description>Wobble angle in degrees during the launch animation.</description>
+    </key>
+
+    <key name="dock-launch-duration" type="i">
+      <default>150</default>
+      <range min="80" max="400"/>
+      <summary>Dock launch duration</summary>
+      <description>Delay in milliseconds before activating the app after the bounce.</description>
+    </key>
+
+    <key name="dock-dodge" type="b">
+      <default>false</default>
+      <summary>Dock dodge</summary>
+      <description>Slide the dock off-screen when a maximized window covers its edge; it resurfaces when the pointer returns.</description>
+    </key>
+
+    <key name="dock-autohide-speed" type="d">
+      <default>0.50</default>
+      <range min="0.10" max="2.00"/>
+      <summary>Dock autohide speed</summary>
+      <description>Relative speed of the autohide animation.</description>
+    </key>
+
+    <key name="dock-autohide" type="b">
+      <default>false</default>
+      <summary>Dock autohide</summary>
+      <description>Slide the dock off-screen when any application window grows or moves close enough to meet it; it resurfaces when the pointer approaches or the window shrinks away.</description>
+    </key>
+
+    <key name="hide-native-dash" type="b">
+      <default>true</default>
+      <summary>Hide native GNOME dash</summary>
+      <description>Hide the built-in GNOME dash while Golden Gate Dock is active.</description>
+    </key>
+
+    <key name="dock-position" type="s">
+      <default>'bottom'</default>
+      <summary>Dock position</summary>
+      <description>Dock screen edge: bottom, left, or right.</description>
+    </key>
+
+    <key name="animation-profile" type="s">
+      <default>'dynamic'</default>
+      <summary>Animation profile</summary>
+      <description>Animation profile: none, subtle, or dynamic.</description>
+    </key>
+
+    <key name="dock-show-trash" type="b">
+      <default>true</default>
+      <summary>Show trash in dock</summary>
+      <description>Show the trash icon at the end of the dock.</description>
+    </key>
+
+    <key name="dock-show-minimized-windows" type="b">
+      <default>true</default>
+      <summary>Show minimized windows in dock</summary>
+      <description>Show minimized windows in the right section of the dock.</description>
+    </key>
+
+    <key name="dock-liquid-glass" type="b">
+      <default>true</default>
+      <summary>Liquid glass dock</summary>
+      <description>Apply the liquid glass look from the supplied demo: translucent tint, backdrop blur, inset-style highlights and spring hover.</description>
+    </key>
+
+    <key name="dock-liquid-glass-color" type="s">
+      <default>'#ffffff'</default>
+      <summary>Liquid glass tint colour</summary>
+      <description>Hex colour of the dock glass tint. White is light, black is dark; combined with alpha it can be fully transparent.</description>
+    </key>
+
+    <key name="dock-liquid-glass-alpha" type="d">
+      <default>0.50</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Liquid glass tint opacity</summary>
+      <description>Opacity of the glass tint: 0 is fully transparent.</description>
+    </key>
+
+    <key name="dock-liquid-glass-highlight" type="d">
+      <default>0.65</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Liquid glass edge highlight</summary>
+      <description>Intensity of the luminous border, adapted from the supplied shader demo.</description>
+    </key>
+
+    <key name="dock-liquid-glass-bounce" type="b">
+      <default>true</default>
+      <summary>Liquid glass spring hover</summary>
+      <description>Overshooting spring animation on pointer entry, adapted from the supplied range-slider demo.</description>
+    </key>
+
+    <key name="dock-button-radius" type="i">
+      <default>14</default>
+      <range min="0" max="32"/>
+      <summary>Dock button radius</summary>
+      <description>Corner radius of the dock item buttons.</description>
+    </key>
+
+    <key name="window-controls-size" type="i">
+      <default>14</default>
+      <range min="8" max="24"/>
+      <summary>Window control button size</summary>
+      <description>Size of the red, yellow and green window buttons.</description>
+    </key>
+
+    <key name="dock-stack-folders" type="as">
+      <default>['Downloads']</default>
+      <summary>Dock stack folders</summary>
+      <description>Folder stacks shown in the dock. Values can be special names (Downloads, Documents, Applications, Home) or absolute paths.</description>
+    </key>
+
+    <key name="dock-stack-display" type="s">
+      <default>'fan'</default>
+      <summary>Dock stack display mode</summary>
+      <description>How stacks open: fan, grid, or list.</description>
+    </key>
+
+    <key name="dock-minimize-effect" type="s">
+      <default>'genie'</default>
+      <summary>Dock minimize effect</summary>
+      <description>Window minimize animation toward dock: genie (curved mesh, falls back to scale), scale (uniform), or none.</description>
+    </key>
+
+    <key name="dock-minimize-to-app-icon" type="b">
+      <default>false</default>
+      <summary>Minimize into app icon</summary>
+      <description>Minimize windows toward their app icon; by default each window folds into its own thumbnail in the right dock section, between Downloads and the trash.</description>
+    </key>
+
+    <key name="dock-minimize-genie-effect" type="s">
+      <default>'default'</default>
+      <summary>Genie curvature mode</summary>
+      <description>Compiz Magic Lamp curvature: default (phase-shifted wave) or sine.</description>
+    </key>
+
+    <key name="dock-minimize-genie-duration" type="d">
+      <default>1100.0</default>
+      <summary>Genie duration</summary>
+      <description>Genie animation duration in milliseconds (area compensation is added).</description>
+    </key>
+
+    <key name="dock-minimize-genie-x-tiles" type="d">
+      <default>16.0</default>
+      <summary>Genie mesh X tiles</summary>
+      <description>Horizontal mesh subdivisions; at least 2 are required for visible curvature.</description>
+    </key>
+
+    <key name="dock-minimize-genie-y-tiles" type="d">
+      <default>16.0</default>
+      <summary>Genie mesh Y tiles</summary>
+      <description>Vertical mesh subdivisions; at least 2 are required for visible curvature.</description>
+    </key>
+
+    <key name="dock-minimize-genie-split" type="d">
+      <default>0.55</default>
+      <summary>Genie phase split</summary>
+      <description>Fraction of the animation spent bending the window before collapsing it; values above 0.7 are clamped.</description>
+    </key>
+
+    <key name="dock-minimize-scale-duration" type="d">
+      <default>210.0</default>
+      <summary>Scale duration</summary>
+      <description>Duration of the uniform scale minimize animation in milliseconds.</description>
+    </key>
+
+    <key name="window-controls-enabled" type="b">
+      <default>true</default>
+      <summary>macOS window controls</summary>
+      <description>Show red/yellow/green traffic-light buttons on normal windows.</description>
+    </key>
+
+    <key name="shell-blur-radius" type="i">
+      <default>20</default>
+      <range min="0" max="100"/>
+      <summary>Shell blur radius</summary>
+      <description>Backdrop blur radius applied to Shell surfaces not covered by the topbar or dock modules. 0 disables the effect.</description>
+    </key>
+
+    <key name="shell-blur-brightness" type="d">
+      <default>1.0</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Shell blur brightness</summary>
+      <description>Brightness of the Shell surface blur effect.</description>
+    </key>
+
+    <key name="shell-blur-panel" type="b">
+      <default>true</default>
+      <summary>Blur the panel</summary>
+      <description>Apply Shell blur to the panel when the topbar module does not already provide it.</description>
+    </key>
+
+    <key name="shell-blur-dock" type="b">
+      <default>true</default>
+      <summary>Blur the dock</summary>
+      <description>Apply Shell blur to the Golden Gate dock when the dock module does not already provide it.</description>
+    </key>
+
+    <key name="shell-blur-popups" type="b">
+      <default>true</default>
+      <summary>Blur popups</summary>
+      <description>Apply Shell blur to popup menus, quick settings, calendar and notifications.</description>
+    </key>
+
+    <key name="shell-blur-overview" type="b">
+      <default>true</default>
+      <summary>Blur the overview</summary>
+      <description>Apply Shell blur behind the activities overview.</description>
+    </key>
+
+    <key name="shell-blur-dialogs" type="b">
+      <default>true</default>
+      <summary>Blur dialogs and OSD</summary>
+      <description>Apply Shell blur behind modal dialogs and on-screen displays.</description>
+    </key>
+
+  </schema>
+</schemalist>

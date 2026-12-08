@@ -1,0 +1,10 @@
+{
+  "uuid": "golden-gate-gnome@artdustudiolinux.dev",
+  "name": "Golden Gate GNOME",
+  "description": "Golden Gate GNOME core foundation. Provides the shared lifecycle, top bar indicator, and base for Golden Gate modules.",
+  "shell-version": ["48", "49", "50", "51"],
+  "url": "https://github.com/CarmiMbantu/golden-gate-gnome",
+  "settings-schema": "org.gnome.shell.extensions.golden-gate-gnome",
+  "version": 21,
+  "version-name": "0.12.1"
+}
