@@ -13,6 +13,8 @@ Network tests are skipped automatically when GitHub is unreachable.
 """
 import ast
 import contextlib
+import io
+import inspect
 import json
 import os
 import re
@@ -189,31 +191,39 @@ class TestVisualCompleteness(unittest.TestCase):
                                  f"possible Apple asset: {path}")
 
     def test_full_flag_expands_everything(self):
-        src = INSTALLER.read_text()
-        block = src[src.index('if getattr(args, "full", False)'):]
-        block = block[:block.index("\n    if os.geteuid")]
+        with mock.patch.object(cg, "apply") as apply:
+            self.assertEqual(cg.main(["install", "--full", "--dry-run"]), 0)
+        args = apply.call_args.args[0]
         for field in ("spotlight", "widgets", "expanded", "rounded_corners",
-                      "cursor", "fonts", "wallpapers_extra", "shell_theme", "flatpak_gtk", "qt_theme"):
-            self.assertIn(f"args.{field}", block)
+                      "cursor", "fonts", "wallpapers_extra", "shell_theme",
+                      "flatpak_gtk", "qt_theme", "system", "greeter"):
+            self.assertTrue(getattr(args, field), field)
 
-    def test_setup_namespace_defines_every_apply_attr(self):
-        tree = ast.parse(INSTALLER.read_text())
-        used = {
-            node.attr for node in ast.walk(tree)
-            if isinstance(node, ast.Attribute)
-            and isinstance(node.value, ast.Name) and node.value.id == "args"
-        }
-        ns = next(n for n in ast.walk(tree)
-                  if isinstance(n, ast.Call)
-                  and isinstance(n.func, ast.Name) and n.func.id == "SimpleNamespace")
-        provided = {kw.arg for kw in ns.keywords}
-        parser_defined = {"action", "sources", "full", "light", "reduced_motion",
-                          "keep_wallpaper", "spotlight", "widgets", "expanded",
-                          "accent", "window_buttons", "controls", "firefox_profile",
-                          "rounded_corners", "cursor", "fonts", "wallpapers_extra",
-                          "shell_theme", "dry_run"}
-        self.assertFalse(used - provided - parser_defined,
-                         f"setup() namespace missing: {used - provided - parser_defined}")
+    def test_startup_menu_uses_full_preset_with_system_option_explicit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "installation.json"
+            for argv, choice, changes_system in (([], "1", True), (["setup"], "", False)):
+                with self.subTest(choice=choice), \
+                     mock.patch.object(cg, "locked_journal", return_value=contextlib.nullcontext(journal)), \
+                     mock.patch.object(cg, "apply") as apply, \
+                     mock.patch("builtins.input", side_effect=[choice, "light"]), \
+                     contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(cg.main(argv), 0)
+                    args = apply.call_args.args[0]
+                    self.assertEqual(args.system, changes_system)
+                    self.assertEqual(args.app_theme, "tahoe")
+                    self.assertTrue(args.light)
+                    self.assertIn("1. Full install", output.getvalue())
+                    self.assertIn("2. Desktop only", output.getvalue())
+
+    def test_startup_menu_quits_before_installing(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             mock.patch.object(cg, "locked_journal",
+                               return_value=contextlib.nullcontext(Path(directory) / "installation.json")), \
+             mock.patch.object(cg, "apply") as apply, mock.patch("builtins.input", return_value="q"), \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cg.main([]), 0)
+            apply.assert_not_called()
 
 
 class TestNewFeatures(unittest.TestCase):
@@ -235,8 +245,7 @@ class TestNewFeatures(unittest.TestCase):
 
     def test_dry_run_returns_before_staging(self):
         """--dry-run must bail out before any tempdir/staging/download."""
-        src = INSTALLER.read_text()
-        apply_src = src[src.index("def apply(args):"):src.index("def main():")]
+        apply_src = inspect.getsource(cg.apply)
         self.assertLess(apply_src.index("args.dry_run"),
                         apply_src.index("TemporaryDirectory"),
                         "dry-run check happens after staging has begun")
