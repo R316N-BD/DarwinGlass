@@ -235,7 +235,8 @@ def replace_once(path, before, after):
     path.write_text(source_text.replace(before, after, 1))
 
 
-def integrate_panel(path):
+def integrate_panel(extension):
+    path = extension / "modules/topbar.js"
     replace_once(path, "title: 'AirDrop',\n            subtitle: 'Everyone',",
                  "title: 'Sharing',\n            subtitle: 'GNOME Settings',")
     replace_once(path, """                Main.overview.toggle();
@@ -246,6 +247,7 @@ def integrate_panel(path):
                     Main.overview.toggle();
             } catch (e) {
                 this._logger?.warn(`Topbar search failed: ${e}`);""")
+    extras.polish_quick_settings(extension, ROOT, replace_once)
 
 
 def integrate_spotlight(path):
@@ -559,7 +561,7 @@ def apply(args):
         shutil.copytree(ROOT / "assets", assets)
         golden = source("golden-gate", staging, args.sources)
         stage_extension(golden / "core/extension", staging / GG, match[1], GG)
-        integrate_panel(staging / GG / "modules/topbar.js")
+        integrate_panel(staging / GG)
         if args.expanded:
             extras.expand_dock(staging / GG, ROOT / "appearance", replace_once)
             extras.expand_panel(staging / GG, replace_once)

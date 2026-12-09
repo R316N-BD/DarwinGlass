@@ -130,7 +130,7 @@ A non-administrative build test is available with `python3 darwin-greeter.py bui
 ## Desktop controls
 
 - **Search** opens Spotlight when installed, or GNOME Overview otherwise. Spotlight also opens with **Ctrl+Space** by default. Change the shortcut in its GNOME Extensions preferences.
-- **Quick Settings** uses GNOME’s Wi-Fi and Bluetooth controls. The **Sharing** tile opens GNOME Settings → Sharing.
+- **Quick Settings** puts Wi-Fi and Bluetooth side by side above aligned volume and brightness sliders. The tinted menu uses GNOME’s controls, including audio output and per-display options when available. The **Sharing** tile opens GNOME Settings → Sharing.
 - **Clock and calendar** display local time and the current month. Each card has its own switch under **GNOME Extensions → Darwin Glass Widgets → Preferences**.
 - **Spotlight actions** open GNOME settings and folders from the launcher. Type `>` for suggestions, then type an action and press **Enter** or click its result. Ordinary typing continues to search with GNOME's usual providers.
 
