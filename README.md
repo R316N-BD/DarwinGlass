@@ -16,25 +16,30 @@ The images are design mockups made with the project's wallpaper and WhiteSur ico
 
 Use a terminal in the GNOME session you want to customize. The pinned Golden Gate extension declares GNOME Shell 48–51 compatibility. Run `gnome-shell --version` to check your version. Keep GNOME's Extensions switch enabled before installing.
 
-For the complete Ubuntu setup, run this as your regular user. Full prompts for sudo when it needs to install missing system packages or set up the login theme.
+Open the startup menu as your regular user:
+
+```sh
+python3 darwin-glass.py
+```
+
+1. **Full install** sets up the desktop and uses sudo for missing Ubuntu packages and the supported GDM login theme.
+2. **Desktop only** applies the same desktop preset using your existing packages. This is the default choice and runs without sudo.
+
+Choose dark or light after picking an install type. Press `q` on the first menu to exit. On an existing installation, the menu offers status and restore. `python3 darwin-glass.py setup` opens the same menu.
+
+For a direct Full install, use:
 
 ```sh
 python3 darwin-glass.py install --full
 ```
 
-For a user-only install, use `--no-system`. Install any missing utilities first:
+For a direct Desktop only install, use `install --full --no-system`. Install any missing utilities first:
 
 ```sh
 sudo apt install git dconf-cli libglib2.0-bin libglib2.0-dev-bin gtk-update-icon-cache xz-utils python3
 ```
 
-Open a terminal in this repository and run the setup menu:
-
-```sh
-python3 darwin-glass.py setup
-```
-
-Choose **full** for the complete desktop, **expanded** for the app and Shell extras, or **standard** for the WhiteSur base. Then choose an appearance, motion level, launcher, widgets, and wallpaper and log out and back in. The setup menu also has a **restore** option for an existing installation. For a command-line install with Spotlight and both widgets, use:
+Log out and back in after installing. For a smaller command-line install with Spotlight and both widgets, use:
 
 ```sh
 python3 darwin-glass.py install --spotlight --widgets both

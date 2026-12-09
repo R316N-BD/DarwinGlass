@@ -13,7 +13,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from types import SimpleNamespace
 import uuid
 
 import darwin_extras as extras
@@ -840,7 +839,7 @@ def restore(journal, state):
     print("Previous settings restored. Log out and back in to unload the extensions.")
 
 
-def setup(journal):
+def setup(journal, install_parser):
     print("Darwin Glass setup")
     if journal.exists():
         action = choose("Existing installation", ("status", "restore", "exit"), "exit")
@@ -853,31 +852,17 @@ def setup(journal):
             restore(journal, state)
         return
 
-    preset = choose("Desktop preset", ("full", "expanded", "standard"), "full")
-    light = choose("Appearance", ("dark", "light"), "dark") == "light"
-    reduced_motion = choose("Motion", ("standard", "reduced"), "standard") == "reduced"
-    spotlight = choose("Top-bar search", ("spotlight", "gnome"), "spotlight") == "spotlight"
-    widgets = choose("Desktop widgets", ("none", "clock", "calendar", "both"),
-                     "both" if preset == "full" else "none")
-    keep_wallpaper = choose("Wallpaper", ("darwin", "keep"), "darwin") == "keep"
-    expanded = preset != "standard"
-    accent = choose("Accent", tuple(extras.ACCENTS), "ocean") if expanded else "ocean"
-    window_buttons = choose("Window buttons", ("left", "right"), "left") if expanded else "left"
-    rounded = choose("Rounded window corners", ("yes", "no"),
-                     "yes" if preset == "full" else "no") == "yes"
-    details = choose("Cursor theme, fonts, wallpapers and Tahoe shell theme", ("yes", "no"),
-                     "yes" if preset == "full" else "no") == "yes"
-    if choose("Apply these settings?", ("yes", "no"), "yes") == "yes":
-        apply(SimpleNamespace(light=light, reduced_motion=reduced_motion, spotlight=spotlight,
-                              widgets=None if widgets == "none" else widgets,
-                              keep_wallpaper=keep_wallpaper, sources=None, expanded=expanded,
-                              accent=accent, window_buttons=window_buttons, controls="traffic",
-                              firefox_profile=None, rounded_corners=rounded, cursor=details,
-                              fonts=details, wallpapers_extra=details, shell_theme=details,
-                              app_theme="tahoe" if preset == "full" else "whitesur",
-                              flatpak_gtk=preset == "full", qt_theme=preset == "full",
-                              system=preset == "full", greeter=True,
-                              tray=preset == "full", app_grid=preset == "full", dry_run=False))
+    print("  1. Full install — desktop, Ubuntu packages, and login theme (uses sudo when needed)")
+    print("  2. Desktop only — apply the desktop theme with your existing packages (no sudo)")
+    mode = choose("Install type", ("1", "2", "q"), "2")
+    if mode == "q":
+        return
+    options = ["--full"]
+    if mode == "2":
+        options.append("--no-system")
+    if choose("Appearance", ("dark", "light"), "dark") == "light":
+        options.append("--light")
+    apply(install_options(install_parser.parse_args(options)))
 
 
 @contextmanager
@@ -902,11 +887,34 @@ def open_settings():
                   ROOT / "assets/darwin-glass.svg")
 
 
-def main():
+def install_options(args):
+    if args.full:
+        args.spotlight = True
+        args.widgets = "both"
+        args.expanded = True
+        args.rounded_corners = True
+        args.cursor = True
+        args.fonts = True
+        args.wallpapers_extra = True
+        args.shell_theme = True
+        args.tray = True
+        args.app_grid = True
+    if args.app_theme is None:
+        args.app_theme = "tahoe" if args.full else "whitesur"
+    if args.flatpak_gtk is None:
+        args.flatpak_gtk = args.full
+    if args.qt_theme is None:
+        args.qt_theme = args.full
+    if args.system is None:
+        args.system = args.full
+    return args
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    actions = parser.add_subparsers(dest="action", required=True)
+    actions = parser.add_subparsers(dest="action")
     install = actions.add_parser("install", help="install the theme in the current user account")
-    install.add_argument("--light", action="store_true", help="apply the light WhiteSur and dock variants")
+    install.add_argument("--light", action="store_true", help="apply the light app theme and dock variants")
     install.add_argument("--reduced-motion", action="store_true", help="reduce blur and dock animation")
     install.add_argument("--keep-wallpaper", action="store_true", help="keep the current desktop wallpaper")
     install.add_argument("--spotlight", action="store_true", help="use Tahoe's Spotlight instead of overview search")
@@ -955,26 +963,11 @@ def main():
     actions.add_parser("setup", help="choose a preset or restore your desktop using a menu")
     actions.add_parser("remove", help="restore previous settings and remove installed assets")
     actions.add_parser("status", help="show the installation state")
-    args = parser.parse_args()
-    if getattr(args, "full", False):
-        args.spotlight = True
-        args.widgets = "both"
-        args.expanded = True
-        args.rounded_corners = True
-        args.cursor = True
-        args.fonts = True
-        args.wallpapers_extra = True
-        args.shell_theme = True
-        args.tray = True
-        args.app_grid = True
-    if args.action == "install" and args.app_theme is None:
-        args.app_theme = "tahoe" if args.full else "whitesur"
-    if args.action == "install" and args.flatpak_gtk is None:
-        args.flatpak_gtk = args.full
-    if args.action == "install" and args.qt_theme is None:
-        args.qt_theme = args.full
-    if args.action == "install" and args.system is None:
-        args.system = args.full
+    args = parser.parse_args(argv)
+    if args.action is None:
+        args.action = "setup"
+    elif args.action == "install":
+        install_options(args)
     if os.geteuid() == 0:
         parser.error("Run as your desktop user without sudo.")
     try:
@@ -993,7 +986,7 @@ def main():
                       else f"{failures} check(s) failed — see above.")
                 return 0 if not failures else 1
             if args.action == "setup":
-                setup(journal)
+                setup(journal, install)
             elif args.action == "install":
                 if journal.exists():
                     raise RuntimeError("An installation already exists. Run remove before reinstalling Darwin Glass.")
