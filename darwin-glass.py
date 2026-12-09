@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Install and roll back the Darwin Glass GNOME preset."""
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import argparse
 import ast
 import fcntl
@@ -98,14 +98,15 @@ def variant(value):
     return "@as " + body if isinstance(value, list) else body
 
 
-def save(state):
-    fd, name = tempfile.mkstemp(dir=STATE, prefix="journal-")
+def save(state, journal=None):
+    journal = JOURNAL if journal is None else journal
+    fd, name = tempfile.mkstemp(dir=journal.parent, prefix="journal-")
     with os.fdopen(fd, "w") as stream:
         json.dump(state, stream, indent=2)
         stream.flush()
         os.fsync(stream.fileno())
-    os.replace(name, JOURNAL)
-    for stale in STATE.glob("journal-*"):  # leftovers from a hard crash mid-save
+    os.replace(name, journal)
+    for stale in journal.parent.glob("journal-*"):  # leftovers from a hard crash mid-save
         try:
             stale.unlink()
         except OSError:
@@ -321,6 +322,9 @@ def extension_lists(args, additions):
 
 
 def rollback(state, journal=JOURNAL, interrupted=False):
+    if state.get("pending_preferences"):
+        from darwin_preferences import recover
+        recover(state, journal, read_key, write_key, save)
     firefox = state.get("firefox")
     if firefox:
         extras.require_closed_firefox(Path(firefox["profile"]))
@@ -686,6 +690,28 @@ def setup(journal):
                               dry_run=False))
 
 
+@contextmanager
+def locked_journal():
+    STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with ExitStack() as locks:
+        lock = locks.enter_context((STATE / "lock").open("a"))
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if LEGACY_JOURNAL.parent.is_dir():
+            legacy_lock = locks.enter_context((LEGACY_JOURNAL.parent / "lock").open("a"))
+            fcntl.flock(legacy_lock, fcntl.LOCK_EX)
+        yield JOURNAL if JOURNAL.exists() else LEGACY_JOURNAL
+
+
+def open_settings():
+    require(("dconf",))
+    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        raise RuntimeError("Open settings from a terminal in your logged-in GNOME session.")
+    from darwin_preferences import Preferences
+    from darwin_settings import launch
+    return launch(Preferences(locked_journal, read_key, write_key, save, variant),
+                  ROOT / "assets/darwin-glass.svg")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
@@ -723,6 +749,7 @@ def main():
     install.add_argument("--dry-run", action="store_true",
                          help="show the planned changes without applying them")
     actions.add_parser("doctor", help="check this system for Darwin Glass compatibility")
+    actions.add_parser("settings", help="open the graphical appearance settings")
     actions.add_parser("setup", help="choose a preset or restore your desktop using a menu")
     actions.add_parser("remove", help="restore previous settings and remove installed assets")
     actions.add_parser("status", help="show the installation state")
@@ -739,14 +766,9 @@ def main():
     if os.geteuid() == 0:
         parser.error("Run as your desktop user without sudo.")
     try:
-        STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with ExitStack() as locks:
-            lock = locks.enter_context((STATE / "lock").open("a"))
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            if LEGACY_JOURNAL.parent.is_dir():
-                legacy_lock = locks.enter_context((LEGACY_JOURNAL.parent / "lock").open("a"))
-                fcntl.flock(legacy_lock, fcntl.LOCK_EX)
-            journal = JOURNAL if JOURNAL.exists() else LEGACY_JOURNAL
+        if args.action == "settings":
+            return open_settings()
+        with locked_journal() as journal:
             if args.action == "doctor":
                 failures = 0
                 for name, ok, detail, _ in check_environment():
