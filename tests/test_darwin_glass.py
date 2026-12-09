@@ -33,7 +33,7 @@ GG_SCHEMA_URL = (
 
 sys.path.insert(0, str(ROOT))
 import importlib.util
-from darwin_preferences import GG, Preferences, WIDGETS, recover
+from darwin_preferences import GG, GLASS_OPACITY_KEYS, Preferences, WIDGETS, recover
 spec = importlib.util.spec_from_file_location("darwin_glass", INSTALLER)
 cg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cg)
@@ -160,7 +160,7 @@ class TestVisualCompleteness(unittest.TestCase):
     """Source pins and wiring for the Full preset."""
 
     def test_new_sources_pinned(self):
-        for name in ("cursors", "fonts", "mactahoe"):
+        for name in ("cursors", "fonts", "mactahoe", "user-themes"):
             self.assertIn(name, cg.SOURCES)
             slug, revision, patterns = cg.SOURCES[name]
             self.assertRegex(revision, r"^[0-9a-f]{40}$", name)
@@ -370,6 +370,19 @@ class AppearanceTests(unittest.TestCase):
         self.assertEqual(self.raw[SIZE], "44")
         self.assertEqual(self.raw[BLUR], "16")
         self.assertNotIn("pending_preferences", self.inspect())
+
+    def test_linked_opacity_edits_keep_independent_restore_values(self):
+        state = self.inspect()
+        for key, default, original in zip(GLASS_OPACITY_KEYS, ("0.48", "0.39"), ("0.4", "0.3"), strict=True):
+            state["keys"][key] = {"before": original, "applied": default}
+            self.raw[key] = default
+        self.save(state, self.journal)
+
+        snapshot = self.preferences.load()
+        updated = self.preferences.apply(snapshot, dict.fromkeys(GLASS_OPACITY_KEYS, 0.85))
+        self.assertEqual([updated.current[key] for key in GLASS_OPACITY_KEYS], [0.85, 0.85])
+        self.assertEqual([updated.defaults[key] for key in GLASS_OPACITY_KEYS], [0.48, 0.39])
+        self.assertEqual([self.inspect()["keys"][key]["before"] for key in GLASS_OPACITY_KEYS], ["0.4", "0.3"])
 
     def test_reload_rejects_stale_window_and_preserves_external_changes(self):
         snapshot = self.preferences.load()

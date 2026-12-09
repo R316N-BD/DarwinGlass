@@ -8,6 +8,7 @@ import subprocess
 
 GG = "/org/gnome/shell/extensions/golden-gate-gnome/"
 WIDGETS = "/org/gnome/shell/extensions/darwin-glass-widgets/"
+GLASS_OPACITY_KEYS = (GG + "dock-liquid-glass-alpha", GG + "topbar-opacity")
 
 
 @dataclass(frozen=True)
@@ -31,9 +32,9 @@ class Field:
 FIELDS = {
     GG + "dock-liquid-glass-color": Field("Dock tint", "color"),
     GG + "dock-icon-size": Field("Dock icon size", "integer", 20, 96),
-    GG + "dock-liquid-glass-alpha": Field("Dock opacity", "decimal", 0, 1, 0.01),
+    GLASS_OPACITY_KEYS[0]: Field("Dock opacity", "decimal", 0, 1, 0.01),
     GG + "dock-blur-sigma": Field("Dock blur", "integer", 0, 100),
-    GG + "topbar-opacity": Field("Panel opacity", "decimal", 0, 1, 0.01),
+    GLASS_OPACITY_KEYS[1]: Field("Panel opacity", "decimal", 0, 1, 0.01),
     GG + "topbar-blur-sigma": Field("Panel blur", "integer", 0, 100),
     GG + "dock-launch-animation": Field("Animate app launches", "switch"),
     WIDGETS + "show-clock": Field("Clock", "switch"),

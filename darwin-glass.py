@@ -51,6 +51,8 @@ SOURCES = {
               [f"/extensions/{SPOTLIGHT}/"]),
     "mactahoe": ("vinceliuice/MacTahoe-gtk-theme", "1e45e19f510edb8cde18fa84d6cd5319f60b086b",
                  ["/release/MacTahoe-Dark.tar.xz", "/release/MacTahoe-Light.tar.xz", "/COPYING"]),
+    "user-themes": ("GNOME/gnome-shell-extensions", "c981667a97cbd9ef3a743b00803467b843e65c85",
+                    ["/extensions/user-theme/", "/COPYING"]),
     "whitesur": ("vinceliuice/WhiteSur-gtk-theme", "99247ecd219bdc1c7409baff062b4aafcf1102a7",
                   ["/release/WhiteSur-Dark.tar.xz", "/release/WhiteSur-Light.tar.xz", "/COPYING"]),
     "icons": ("vinceliuice/WhiteSur-icon-theme", "73d8040da51a9ed74e47c7366e7e9ff437601a5c",
@@ -205,6 +207,27 @@ def stage_extension(src, dst, shell, expected_uuid):
         run("glib-compile-schemas", "--strict", dst / "schemas")
 
 
+def build_user_themes(checkout, target):
+    upstream = checkout / "extensions/user-theme"
+    schema = "org.gnome.shell.extensions.user-theme"
+    (target / "schemas").mkdir(parents=True)
+    metadata = (upstream / "metadata.json.in").read_text()
+    for key, value in {
+        "uuid": extras.USER_THEME,
+        "gettext_domain": "gnome-shell-extensions",
+        "gschemaname": schema,
+        "shell_current": "51",
+        "version": "51.0",
+        "url": "https://gitlab.gnome.org/GNOME/gnome-shell-extensions",
+    }.items():
+        metadata = metadata.replace(f"@{key}@", value)
+    (target / "metadata.json").write_text(metadata)
+    for name in ("extension.js", "prefs.js", "util.js"):
+        shutil.copy2(upstream / name, target / name)
+    shutil.copy2(upstream / f"{schema}.gschema.xml", target / "schemas")
+    shutil.copy2(checkout / "COPYING", target / "COPYING")
+
+
 def replace_once(path, before, after):
     source_text = path.read_text()
     if source_text.count(before) != 1:
@@ -259,6 +282,7 @@ import {registerSpotlightActions} from './darwin-glass-actions.js';""")
 
 def settings(args, theme, icon, wallpaper):
     gentle = args.reduced_motion
+    glass_opacity = 0.72 if gentle else 0.45
     values = {
         DESKTOP + "interface/gtk-theme": theme,
         DESKTOP + "interface/icon-theme": icon,
@@ -273,7 +297,7 @@ def settings(args, theme, icon, wallpaper):
         values[DESKTOP + "background/picture-options"] = "zoom"
     values.update({GG_SETTINGS + key: value for key, value in {
         "enabled-modules": ["topbar", "dock"] if gentle or args.expanded else ["topbar", "dock", "shell-blur"],
-        "topbar-opacity": 0.64 if gentle else 0.39,
+        "topbar-opacity": glass_opacity,
         "topbar-blur-sigma": 0 if gentle else 30,
         "topbar-idle-label": "Desktop",
         "dock-position": "bottom",
@@ -286,7 +310,7 @@ def settings(args, theme, icon, wallpaper):
         "dock-indicator-style": "dot",
         "dock-liquid-glass": True,
         "dock-liquid-glass-color": extras.ACCENTS[args.accent][2 if args.light else 1],
-        "dock-liquid-glass-alpha": 0.73 if gentle else 0.48,
+        "dock-liquid-glass-alpha": glass_opacity,
         "dock-liquid-glass-highlight": 0.38 if gentle else 0.60,
         "dock-liquid-glass-bounce": not gentle,
         "dock-blur-sigma": 0 if gentle else 16,
@@ -415,11 +439,14 @@ def apply(args):
         existing = extras.compatible_extension(search_dirs, (extras.USER_THEME,), match[1])
         if existing:
             reuse.append(existing)
-        elif match[1] == "50" and not any((folder / extras.USER_THEME).exists() for folder in search_dirs):
+        elif match[1] in {"50", "51"} and not any((folder / extras.USER_THEME).exists() for folder in search_dirs):
             additions.append(extras.USER_THEME)
         else:
             print("Install the User Themes extension for this GNOME version to enable the optional Shell theme.")
     use_shell_theme = extras.USER_THEME in (*additions, *reuse)
+    build_user_themes_51 = match[1] == "51" and extras.USER_THEME in additions
+    tahoe_extensions = [uuid for uuid in additions if uuid != extras.LOCK
+                        and (uuid != extras.USER_THEME or not build_user_themes_51)]
     use_mactahoe = args.app_theme == "tahoe" or args.expanded or use_shell_theme
     dirs = [DATA / "themes" / theme, *(DATA / "icons" / name for name in icons),
             DATA / "darwin-glass", extensions / GG]
@@ -439,8 +466,10 @@ def apply(args):
     if args.dry_run:
         print("Darwin Glass dry run — no changes will be made.\n")
         planned = {name for name in SOURCES}
-        if not (args.wallpapers_extra or args.spotlight or any(uuid != extras.LOCK for uuid in additions)):
+        if not (args.wallpapers_extra or args.spotlight or tahoe_extensions):
             planned.discard("tahoe")
+        if not build_user_themes_51:
+            planned.discard("user-themes")
         if not use_mactahoe:
             planned.discard("mactahoe")
         if args.app_theme == "tahoe":
@@ -539,7 +568,7 @@ def apply(args):
         for notice in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
             shutil.copy2(golden / notice, staging / GG / notice)
         staged_paths = [staged_theme, *(staged_icons / name for name in icons), assets, staging / GG]
-        tahoe_paths = [f"/extensions/{extension_id}/" for extension_id in additions if extension_id != extras.LOCK]
+        tahoe_paths = [f"/extensions/{extension_id}/" for extension_id in tahoe_extensions]
         if args.spotlight:
             tahoe_paths.append(f"/extensions/{SPOTLIGHT}/")
         if args.wallpapers_extra:
@@ -557,8 +586,14 @@ def apply(args):
             stage_extension(ROOT / "extensions" / WIDGETS, staging / WIDGETS, match[1], WIDGETS)
             staged_paths.append(staging / WIDGETS)
         for extension_id in additions:
-            root = ROOT if extension_id == extras.LOCK else tahoe
-            stage_extension(root / "extensions" / extension_id, staging / extension_id, match[1], extension_id)
+            if extension_id == extras.USER_THEME and build_user_themes_51:
+                checkout = source("user-themes", staging, args.sources)
+                extension_source = staging / "built-user-themes"
+                build_user_themes(checkout, extension_source)
+            else:
+                root = ROOT if extension_id == extras.LOCK else tahoe
+                extension_source = root / "extensions" / extension_id
+            stage_extension(extension_source, staging / extension_id, match[1], extension_id)
             if extension_id == extras.ORBIT:
                 # Darwin Glass manages this actor and its cleanup.
                 replace_once(staging / extension_id / "extension.js", "        _applyMacKeyboardIcon();\n", "")

@@ -1,6 +1,6 @@
 # Darwin Glass
 
-A Tahoe-inspired desktop for GNOME with Darwin Glass setup, appearance settings, and rollback.
+A macOS-inspired desktop for GNOME with Darwin Glass setup, appearance settings, and rollback. The current design takes cues from macOS 27 Golden Gate and uses MacTahoe for app styling.
 
 Darwin Glass pairs Golden Gate's floating dock and glass panel with WhiteSur icons and a choice of MacTahoe or WhiteSur app styling. The dock shows running apps and includes Downloads and Trash. Full enables the MacTahoe theme, Spotlight actions, and clock and calendar cards.
 
@@ -66,7 +66,7 @@ Check a machine before installing (read-only):
 python3 darwin-glass.py doctor
 ```
 
-For the complete Tahoe-inspired desktop:
+For the complete desktop:
 
 ```sh
 python3 darwin-glass.py install --full
@@ -74,7 +74,7 @@ python3 darwin-glass.py install --full
 
 Full pairs MacTahoe's GTK3 and GTK4 styling with the Golden Gate dock and Quick Settings, WhiteSur icons, and Darwin Glass Spotlight actions. It fetches prepared theme archives from a pinned MacTahoe revision. It reuses a compatible AppIndicator extension when installed and keeps the app folders and ordering you already configured. The **Darwin Glass Settings** app and **restore** action work with this preset.
 
-The optional MacTahoe Shell appearance uses a compatible User Themes extension supplied by the system or your user account. The bundle also ships User Themes for GNOME 50. The lock screen uses the user preset. [The GDM login appearance](#optional-ubuntu-login-screen) has its own install command.
+The optional MacTahoe Shell appearance reuses a compatible User Themes extension when available. The installer can also stage User Themes for GNOME 50 or the official 51.0 release for GNOME 51. The lock screen uses the user preset. [The GDM login appearance](#optional-ubuntu-login-screen) has its own install command.
 
 ## Expanded appearance
 
@@ -149,7 +149,7 @@ sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0
 /usr/bin/python3 darwin-glass.py settings
 ```
 
-Adjust dock tint, size, opacity, blur, and launch animation, plus panel opacity and blur. If the Darwin Glass clock or calendar was installed, toggle each card independently. The desktop preview updates as you edit.
+Use **Glass opacity** to move the dock and top panel together from clear to tinted. The individual opacity and blur controls let you tune each surface. You can also adjust dock tint, icon size, and launch animation, and toggle each installed widget. The desktop preview updates as you edit.
 
 - **Apply** writes the selected GNOME settings while the desktop is running.
 - **Revert** discards the current draft.
@@ -174,9 +174,10 @@ Log out and back in after removing. Removal restores the settings captured at in
 | Dock, panel, preferences, and shell blur | [Golden Gate GNOME](https://github.com/CarmiMbantu/golden-gate-gnome/tree/a3a40adef4248c96531d536d0f4a4415de767c2f) |
 | Refraction, widgets, Orbit menus, and optional launcher | [MacOS-26-Gnome pinned source](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d) and [Spotlight](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d/extensions/spotlight%40nin) |
 | Tahoe GTK3, GTK4, and Shell | [MacTahoe GTK by vinceliuice](https://github.com/vinceliuice/MacTahoe-gtk-theme/tree/1e45e19f510edb8cde18fa84d6cd5319f60b086b) |
+| User Themes for GNOME 51 | [GNOME Shell Extensions 51.0](https://github.com/GNOME/gnome-shell-extensions/tree/c981667a97cbd9ef3a743b00803467b843e65c85/extensions/user-theme) |
 | Standard GTK3 | [WhiteSur GTK](https://github.com/vinceliuice/WhiteSur-gtk-theme/tree/99247ecd219bdc1c7409baff062b4aafcf1102a7) |
 | Icons | [WhiteSur icons](https://github.com/vinceliuice/WhiteSur-icon-theme/tree/73d8040da51a9ed74e47c7366e7e9ff437601a5c) |
 | Cursor theme | [MacTahoe cursors](https://github.com/vinceliuice/MacTahoe-icon-theme/tree/839848b9a8a38a92a6936e30c4abe35cc6f2546d) (GPL-3.0) |
 | Fonts | [Inter](https://github.com/rsms/inter) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) via [google/fonts](https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4) (OFL-1.1) |
 
-The installer fetches upstream components from pinned revisions and preserves MacTahoe's license notice with the staged themes. Offline installs that use MacTahoe look for a checkout named `mactahoe` under the `--sources` directory. The editable preview artwork is in [previews/source](previews/source). The artwork includes WhiteSur icons and the Golden Gate bridge mark. See the [WhiteSur authors](previews/WHITESUR-AUTHORS) and the [GPL 3.0 license for the included upstream artwork](previews/COPYING-GPL-3.0).
+The installer fetches upstream components from pinned revisions and preserves MacTahoe's license notice with the staged themes. Offline installs look for a checkout named `mactahoe` when using the theme and `user-themes` when staging User Themes for GNOME 51. The editable preview artwork is in [previews/source](previews/source). The artwork includes WhiteSur icons and the Golden Gate bridge mark. See the [WhiteSur authors](previews/WHITESUR-AUTHORS) and the [GPL 3.0 license for the included upstream artwork](previews/COPYING-GPL-3.0).

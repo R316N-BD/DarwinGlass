@@ -2,7 +2,7 @@
 
 import subprocess
 
-from darwin_preferences import FIELDS, GG, WIDGETS
+from darwin_preferences import FIELDS, GG, GLASS_OPACITY_KEYS, WIDGETS
 
 
 def launch(preferences, wallpaper):
@@ -26,6 +26,7 @@ def launch(preferences, wallpaper):
             self.snapshot = None
             self.draft = {}
             self.controls = {}
+            self.glass_scale = None
             self.updating = False
 
             header = Gtk.HeaderBar()
@@ -92,6 +93,7 @@ def launch(preferences, wallpaper):
             while child := self.groups.get_first_child():
                 self.groups.remove(child)
             self.controls.clear()
+            self.glass_scale = None
 
             for name, marker in (("Dock and panel", GG), ("Desktop widgets", WIDGETS)):
                 title = Gtk.Label(label=name, xalign=0)
@@ -100,6 +102,8 @@ def launch(preferences, wallpaper):
                 group = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
                 group.add_css_class("boxed-list")
                 self.groups.append(group)
+                if marker == GG and all(key in self.snapshot.current for key in GLASS_OPACITY_KEYS):
+                    group.append(self._glass_opacity_row())
                 for key in self.snapshot.current:
                     if key.startswith(marker):
                         group.append(self._row(key))
@@ -109,6 +113,29 @@ def launch(preferences, wallpaper):
                     label = Gtk.Label(label=message, xalign=0, wrap=True,
                                       margin_start=12, margin_end=12, margin_top=10, margin_bottom=10)
                     group.append(label)
+
+        def _glass_opacity_row(self):
+            row = Gtk.ListBoxRow(activatable=False, selectable=False)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
+                          margin_start=12, margin_end=12, margin_top=10, margin_bottom=10)
+            row.set_child(box)
+            self.glass_label = Gtk.Label(label="Glass opacity", xalign=0)
+            box.append(self.glass_label)
+            self.glass_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 0.01)
+            self.glass_scale.set_draw_value(True)
+            self.glass_scale.set_format_value_func(lambda _scale, value: f"{value:.0%}")
+            self.glass_scale.add_mark(0, Gtk.PositionType.BOTTOM, "Clear")
+            self.glass_scale.add_mark(1, Gtk.PositionType.BOTTOM, "Tinted")
+            self.glass_scale.update_property([Gtk.AccessibleProperty.LABEL], ["Dock and panel glass opacity"])
+            self.glass_scale.connect("value-changed", self._change_glass_opacity)
+            box.append(self.glass_scale)
+            return row
+
+        def _change_glass_opacity(self, scale):
+            if self.updating:
+                return
+            value = round(scale.get_value(), 2)
+            self._set_draft({**self.draft, **dict.fromkeys(GLASS_OPACITY_KEYS, value)})
 
         def _row(self, key):
             field = FIELDS[key]
@@ -181,6 +208,14 @@ def launch(preferences, wallpaper):
             self._refresh()
 
         def _refresh(self):
+            if self.glass_scale is not None:
+                dock, panel = (self.draft[key] for key in GLASS_OPACITY_KEYS)
+                self.updating = True
+                try:
+                    self.glass_scale.set_value((dock + panel) / 2)
+                    self.glass_label.set_text("Glass opacity" if dock == panel else "Glass opacity · Mixed")
+                finally:
+                    self.updating = False
             changed = bool(self.snapshot and self.draft != self.snapshot.current)
             self.apply_button.set_sensitive(changed)
             self.revert_button.set_sensitive(changed)
@@ -200,6 +235,7 @@ def launch(preferences, wallpaper):
             except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as error:
                 self.snapshot = None
                 self.controls.clear()
+                self.glass_scale = None
                 while child := self.groups.get_first_child():
                     self.groups.remove(child)
                 self._set_draft({})
@@ -271,7 +307,7 @@ def card(ctx, x, y, width, height, radius, color):
 def preview(values, ctx, width, height):
     if width < 100 or height < 100:
         return
-    panel_opacity = values.get(GG + "topbar-opacity", 0.39)
+    panel_opacity = values.get(GG + "topbar-opacity", 0.45)
     panel_blur = values.get(GG + "topbar-blur-sigma", 30)
     ctx.rectangle(0, 0, width, 23)
     ctx.set_source_rgba(0.1, 0.19, 0.28, min(1, panel_opacity + panel_blur / 500))
@@ -298,7 +334,7 @@ def preview(values, ctx, width, height):
     y = height - size - 18
     tint = values.get(GG + "dock-liquid-glass-color", "#152a40")
     color = tuple(int(tint[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    opacity = values.get(GG + "dock-liquid-glass-alpha", 0.48)
+    opacity = values.get(GG + "dock-liquid-glass-alpha", 0.45)
     blur = values.get(GG + "dock-blur-sigma", 16)
     card(ctx, x, y, dock_width, size + 10, min(13, size / 2), (*color, min(1, opacity + blur / 500)))
     swatches = ((0.24, 0.65, 0.83), (0.95, 0.56, 0.41), (0.89, 0.93, 0.95),
