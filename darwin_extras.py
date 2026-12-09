@@ -428,6 +428,93 @@ def expand_dock(extension, appearance, replace_once):
         for (const app of favs) {""")
 
 
+def polish_quick_settings(extension, root, replace_once):
+    path = extension / "modules/topbar.js"
+
+    def replace_section(start, end, replacement):
+        source = path.read_text()
+        first = source.index(start)
+        replace_once(path, source[first:source.index(end, first)], replacement)
+
+    replace_once(path, "import Clutter from 'gi://Clutter';",
+                 """import Clutter from 'gi://Clutter';
+import {mountSlider} from './darwin-quick-settings.js';""")
+    replace_once(path, "style_class: 'gg-cc-root',",
+                 "style_class: 'gg-cc-root darwin-quick-settings',")
+    replace_section("    _ccFindItem(items, regex) {", "    _ccPrivacyPill(quick) {", "")
+    replace_section("    _ccSliderTile(item,", "    /**\n     * Replace the native quick-settings grid", "")
+    replace_section("        const main = new St.BoxLayout({\n            style_class: 'gg-cc-main',",
+                    "        const networkItems", """        const connectivityLayout = new Clutter.GridLayout({
+            column_homogeneous: true,
+            column_spacing: 8,
+        });
+        const connectivity = new St.Widget({
+            style_class: 'darwin-connectivity',
+            layout_manager: connectivityLayout,
+            x_expand: true,
+        });
+""")
+    replace_once(path, """        left.add_child(this._ccStatusPill({
+            item: wifiItem,""", """        const wifi = this._ccStatusPill({
+            item: wifiItem,""")
+    replace_once(path, """            panel: 'wifi',
+        }));""", """            panel: 'wifi',
+        });""")
+    replace_once(path, """        const btItem = this._ccFindItem(quick._bluetooth?.quickSettingsItems,
+            /bluetooth|blueetooth/i);
+        left.add_child(this._ccStatusPill({
+            item: btItem,""", """        const btItem = quick._bluetooth?.quickSettingsItems?.[0];
+        const bluetooth = this._ccStatusPill({
+            item: btItem,""")
+    replace_once(path, """            subtitleOf: item => item.checked ? 'On' : 'Off',
+            fallbackSubtitle: 'On',""", """            subtitleOf: item => item.checked ? item.subtitle || 'On' : 'Off',
+            fallbackSubtitle: 'Unavailable',""")
+    replace_section("            panel: 'bluetooth',\n", "        const utilities", """            panel: 'bluetooth',
+        });
+        wifi.x_expand = bluetooth.x_expand = true;
+        connectivityLayout.attach(wifi, 0, 0, 1, 1);
+        connectivityLayout.attach(bluetooth, 1, 0, 1, 1);
+        root.add_child(connectivity);
+
+        const sliders = new St.BoxLayout({
+            style_class: 'darwin-slider-rows',
+            orientation: Clutter.Orientation.VERTICAL,
+            x_expand: true,
+        });
+        for (const item of [
+            quick._volumeOutput?.quickSettingsItems?.[0],
+            quick._brightness?.quickSettingsItems?.[0],
+        ]) {
+            const restore = mountSlider(item, sliders);
+            if (restore)
+                this._controlNativeItems.push(restore);
+        }
+        if (this._controlNativeItems.length)
+            root.add_child(sliders);
+        else
+            sliders.destroy();
+
+        root.add_child(this._ccPill({
+            icon: 'multimedia-share-symbolic',
+            title: 'Sharing',
+            subtitle: 'GNOME Settings',
+            onClick: () => this._spawn('gnome-control-center sharing'),
+        }).button);
+        root.add_child(this._ccMediaTile());
+
+""")
+    replace_section("        // Reparent native GNOME items back into their grid",
+                    "        if (this._controlRoot && this._controlHost)", """        for (const restore of this._controlNativeItems.reverse())
+            restore();
+        this._controlNativeItems = [];
+
+""")
+    replace_once(path, "        this._hiddenMenuButtons = [];\n", "")
+    shutil.copy2(root / "integrations/quick-settings.js", path.with_name("darwin-quick-settings.js"))
+    with (extension / "stylesheet.css").open("a") as stream:
+        stream.write("\n" + (root / "appearance/quick-settings.css").read_text())
+
+
 def expand_panel(extension, replace_once):
     path = extension / "modules/topbar.js"
     replace_once(path, "this._appLabel.text = app?.get_name?.() ?? idleLabel;",

@@ -1,0 +1,55 @@
+.darwin-quick-settings {
+  background-color: rgba(20, 32, 46, 0.94);
+  color: #f3f6fa;
+  border: 1px solid rgba(185, 220, 239, 0.25);
+  border-radius: 18px;
+  padding: 10px;
+}
+
+.darwin-quick-settings .darwin-connectivity .gg-cc-pill {
+  background-color: rgba(117, 184, 198, 0.18) !important;
+  min-height: 42px;
+}
+
+.darwin-quick-settings .darwin-connectivity .gg-cc-pill:hover,
+.darwin-quick-settings .darwin-connectivity .gg-cc-pill:focus {
+  background-color: rgba(117, 184, 198, 0.30) !important;
+}
+
+.darwin-quick-settings .darwin-connectivity .gg-cc-pill:active {
+  background-color: rgba(117, 184, 198, 0.42) !important;
+}
+
+.darwin-quick-settings .darwin-slider-rows {
+  spacing: 4px;
+}
+
+.darwin-quick-settings .darwin-quick-slider {
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 32px;
+  border-radius: 12px;
+  padding: 4px 8px;
+}
+
+.darwin-quick-settings .darwin-quick-slider > StBoxLayout {
+  spacing: 8px;
+}
+
+.darwin-quick-settings .darwin-quick-slider .icon-button,
+.darwin-quick-settings .darwin-slider-menu-spacer {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+}
+
+.darwin-quick-settings .darwin-quick-slider .slider {
+  -slider-height: 5px;
+  -slider-background-color: rgba(218, 233, 247, 0.23);
+  -slider-active-background-color: #9bdce0;
+  -slider-handle-radius: 7px;
+  -slider-handle-color: #f3f6fa;
+}
