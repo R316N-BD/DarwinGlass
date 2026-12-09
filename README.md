@@ -223,7 +223,7 @@ python3 darwin-glass.py status
 python3 darwin-glass.py remove
 ```
 
-Log out and back in after removing. Removal restores the settings captured at install. Changes made to those settings after installation are kept where possible, and other extensions added later stay in the extension lists. The new installer can also remove installations made before the rename. To switch variants or apply the renamed theme, remove the current installation and rerun the install command. The installer stops if a target already contains a user-installed copy of Golden Gate or Spotlight.
+Log out and back in after removing. If Full themed the Ubuntu sign-in screen, reboot to reload the restored GDM theme. Removal restores the settings captured at install and keeps later changes where possible. If a desktop or lock wallpaper points to a Darwin Glass file that is missing or being removed, that setting returns to the GNOME session’s default. Running `remove` again also clears links to missing theme wallpapers when an earlier uninstall already removed the installation record. The installer can remove installations made before the rename. To switch variants, remove the current installation and rerun the install command.
 
 ## Upstreams
 

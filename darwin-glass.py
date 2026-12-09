@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from urllib.parse import unquote, urlsplit
 import uuid
 
 import darwin_extras as extras
@@ -35,6 +36,8 @@ TAHOE_DOCK = "darwin-glass-tahoe-dock@r316n-bd.github.io"
 TAHOE_DOCK_SCHEMA = "org.gnome.shell.extensions.darwin-glass-tahoe-dock"
 SHELL = "/org/gnome/shell/"
 DESKTOP = "/org/gnome/desktop/"
+BACKGROUND_URIS = tuple(DESKTOP + "background/" + key for key in ("picture-uri", "picture-uri-dark"))
+WALLPAPER_URIS = (*BACKGROUND_URIS, DESKTOP + "screensaver/picture-uri")
 TAHOE_DOCK_SETTINGS = SHELL + "extensions/darwin-glass-tahoe-dock/"
 GG_SETTINGS = SHELL + "extensions/golden-gate-gnome/"
 WIDGET_SETTINGS = SHELL + "extensions/darwin-glass-widgets/"
@@ -333,8 +336,8 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
         ),
     }
     if not args.keep_wallpaper:
-        for variant in ("picture-uri", "picture-uri-dark"):
-            values[DESKTOP + "background/" + variant] = wallpaper.as_uri()
+        for key in BACKGROUND_URIS:
+            values[key] = wallpaper.as_uri()
         values[DESKTOP + "background/picture-options"] = "zoom"
     modules = ["topbar"] if tahoe_dock else ["topbar", "dock"]
     if not gentle and not args.expanded:
@@ -436,6 +439,39 @@ def extension_lists(args, additions, reuse=()):
     return changes
 
 
+def local_wallpaper_path(raw):
+    if not raw:
+        return None
+    try:
+        value = ast.literal_eval(raw)
+        if not isinstance(value, str):
+            return None
+        uri = urlsplit(value)
+        path = unquote(uri.path)
+    except (SyntaxError, ValueError):
+        return None
+    if uri.scheme == "file" and uri.netloc in ("", "localhost") and path.startswith("/") and "\x00" not in path:
+        return Path(os.path.normpath(path))
+    return None
+
+
+def repair_wallpapers(removing=()):
+    removing = tuple(path.absolute() for path in removing)
+    themes = tuple((DATA / name).absolute() for name in ("darwin-glass", "coastal-glass"))
+    reset = False
+    for key in WALLPAPER_URIS:
+        path = local_wallpaper_path(read_key(key))
+        if path is None:
+            continue
+        stale = any(path.is_relative_to(root) for root in removing) or (
+            any(path.is_relative_to(root) for root in themes) and not path.exists()
+        )
+        if stale:
+            write_key(key, None)
+            reset = True
+    return reset
+
+
 def rollback(state, journal=JOURNAL, interrupted=False):
     if state.get("pending_preferences"):
         from darwin_preferences import recover
@@ -466,11 +502,16 @@ def rollback(state, journal=JOURNAL, interrupted=False):
                 write_key(key, variant(items))
         else:
             print(f"Kept later change to {key}")
+    owned_paths = []
     for name in reversed(state["paths"]):
         target = Path(name)
         marker = target / f".{journal.parent.name}-owner"
         if not target.is_symlink() and marker.is_file() and marker.read_text() == state["owner"]:
-            shutil.rmtree(target)
+            owned_paths.append(target)
+    if repair_wallpapers(owned_paths):
+        print("Cleared wallpaper settings that pointed to missing or removed Darwin Glass files.")
+    for target in owned_paths:
+        shutil.rmtree(target)
     journal.unlink()
 
 
@@ -1016,6 +1057,8 @@ def restore(journal, state):
         raise RuntimeError("Run this from a terminal in your logged-in GNOME session.")
     rollback(state, journal, interrupted=state["phase"] != "installed")
     print("Previous settings restored. Log out and back in to unload the extensions.")
+    if state.get("greeter"):
+        print("Reboot to reload the restored Ubuntu sign-in theme.")
 
 
 def setup(journal, install_parser):
@@ -1222,6 +1265,9 @@ def main(argv=None):
                     raise RuntimeError("An installation already exists. Run remove before reinstalling Darwin Glass.")
                 apply(args)
             elif not journal.exists():
+                if args.action == "remove" and os.environ.get("DBUS_SESSION_BUS_ADDRESS") and shutil.which("dconf"):
+                    if repair_wallpapers():
+                        print("Cleared stale Darwin Glass wallpaper settings. Lock the screen again to check.")
                 print("Darwin Glass is not installed for this account.")
             else:
                 state = json.loads(journal.read_text())

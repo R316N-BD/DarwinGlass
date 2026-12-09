@@ -440,6 +440,54 @@ class TestRollbackMerge(unittest.TestCase):
                 cg.rollback(state, journal=journal)
         self.assertEqual(written[key], "'Yaru'")
 
+    def test_wallpaper_rollback_clears_owned_uris_and_keeps_a_personal_wallpaper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            owned = root / "darwin-glass"
+            owned.mkdir()
+            (owned / ".darwin-glass-owner").write_text("owner")
+            state_dir = root / "state" / "darwin-glass"
+            state_dir.mkdir(parents=True)
+            journal = state_dir / "installation.json"
+            journal.write_text("{}")
+            light, dark, lock = cg.WALLPAPER_URIS
+            preset = cg.variant((owned / "installed wallpaper.jpg").as_uri())
+            older = cg.variant((owned / "an old preset.jpg").as_uri())
+            personal = cg.variant((root / "Personal.jpg").as_uri())
+            current = {light: preset, dark: personal, lock: older}
+            state = {"owner": "owner", "paths": [str(owned)], "keys": {
+                light: {"before": older, "applied": preset},
+                dark: {"before": None, "applied": preset},
+            }}
+            with mock.patch.object(cg, "read_key", side_effect=current.get), \
+                 mock.patch.object(cg, "write_key", side_effect=current.__setitem__):
+                cg.rollback(state, journal=journal)
+            self.assertEqual(current, {light: None, dark: personal, lock: None})
+            self.assertFalse(owned.exists())
+
+    def test_remove_without_journal_repairs_only_missing_theme_wallpapers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            existing = root / "darwin-glass" / "existing.jpg"
+            existing.parent.mkdir()
+            existing.touch()
+            light, dark, lock = cg.WALLPAPER_URIS
+            current = {
+                light: cg.variant(existing.as_uri()),
+                dark: cg.variant((root / "missing personal.jpg").as_uri()),
+                lock: cg.variant((root / "coastal-glass" / "old lock.jpg").as_uri()),
+            }
+            before = current.copy()
+            with mock.patch.object(cg, "locked_journal",
+                                   return_value=contextlib.nullcontext(root / "missing.json")), \
+                 mock.patch.object(cg, "DATA", root), \
+                 mock.patch.object(cg.shutil, "which", return_value="/usr/bin/dconf"), \
+                 mock.patch.object(cg, "read_key", side_effect=current.get), \
+                 mock.patch.object(cg, "write_key", side_effect=current.__setitem__), \
+                 mock.patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": "test"}):
+                self.assertEqual(cg.main(["remove"]), 0)
+            self.assertEqual(current, {**before, lock: None})
+
 
 class TestDoctorWiring(unittest.TestCase):
     def test_environment_checks_cover_original_guards(self):
