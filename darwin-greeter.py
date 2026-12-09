@@ -22,15 +22,20 @@ STATE = DIRECTORY / "previous.json"
 PREFIX = "/org/gnome/shell/theme/"
 
 
-def run(*args, capture=False):
-    return subprocess.run(args, check=True, stdout=subprocess.PIPE if capture else None).stdout
+def run(*args, capture=False, quiet=False):
+    return subprocess.run(args, check=True, stdout=subprocess.PIPE if capture else None,
+                          stderr=subprocess.DEVNULL if quiet else None).stdout
+
+
+def theme_stylesheets(paths):
+    return {path for path in paths if path.startswith(PREFIX)
+            and re.fullmatch(r"(?:gnome-shell|gdm|Yaru)(?:[-_.][^.]+)?\.css", Path(path).name)
+            and "high-contrast" not in path}
 
 
 def build(resource, output):
     paths = run("gresource", "list", resource, capture=True).decode().splitlines()
-    sheets = [path for path in paths if path.startswith(PREFIX)
-              and re.fullmatch(r"(?:gnome-shell|gdm|Yaru)(?:[-_.][^.]+)?\.css", Path(path).name)
-              and "high-contrast" not in path]
+    sheets = theme_stylesheets(paths)
     if not sheets:
         raise RuntimeError("The selected GDM resource has no supported GNOME Shell stylesheet.")
     with tempfile.TemporaryDirectory(prefix="darwin-greeter-", dir=output.parent) as scratch:
@@ -64,16 +69,39 @@ def build(resource, output):
         os.replace(temporary, output)
 
 
-def alternative():
+def alternative(*, quiet=False):
     entries = dict(line.split(": ", 1) for line in run(
-        "update-alternatives", "--query", GROUP, capture=True
+        "update-alternatives", "--query", GROUP, capture=True, quiet=quiet
     ).decode().splitlines() if ": " in line)
     if entries.get("Link") != str(LINK) or entries.get("Status") not in {"manual", "auto"}:
         raise RuntimeError("This system has no supported Ubuntu GDM theme alternative.")
     current = Path(entries["Value"])
-    if not current.is_absolute() or not current.is_file():
-        raise RuntimeError("The active GDM theme resource cannot be read.")
+    if not current.is_absolute():
+        raise RuntimeError("The active GDM theme resource has an invalid path.")
     return current, entries["Status"]
+
+
+def probe(owner):
+    if STATE.is_file() and owner:
+        previous = json.loads(STATE.read_text(encoding="utf-8"))
+        if previous.get("owner") == owner:
+            return "owned"
+    if os.path.lexists(STATE) or os.path.lexists(DESTINATION):
+        return "existing"
+    display_manager = Path("/etc/X11/default-display-manager")
+    if display_manager.is_file() and Path(display_manager.read_text().strip()).name not in {"gdm", "gdm3"}:
+        return "unsupported"
+    try:
+        current, _ = alternative(quiet=True)
+        if not current.is_file():
+            return "unsupported"
+        if shutil.which("gresource"):
+            paths = run("gresource", "list", current, capture=True, quiet=True).decode().splitlines()
+            if not theme_stylesheets(paths):
+                return "unsupported"
+    except (RuntimeError, OSError, subprocess.CalledProcessError, KeyError):
+        return "unsupported"
+    return "available"
 
 
 def choose_previous(previous):
@@ -86,19 +114,25 @@ def choose_previous(previous):
         run("update-alternatives", "--auto", GROUP)
 
 
-def install():
+def install(owner=None):
     current, status = alternative()
-    if STATE.exists() or DESTINATION.exists():
+    if os.path.lexists(STATE) or os.path.lexists(DESTINATION):
         raise RuntimeError("A Darwin Glass greeter is already staged. Remove it first.")
-    build(current, DESTINATION)
-    previous = {"value": str(current), "status": status}
+    if not current.is_file():
+        raise RuntimeError("The active GDM theme resource cannot be read.")
+    previous = {"value": str(current), "status": status, "owner": owner}
     registered = False
     try:
-        STATE.write_text(json.dumps(previous), encoding="utf-8")
+        with tempfile.TemporaryDirectory(prefix="greeter-state-", dir=DIRECTORY) as scratch:
+            record = Path(scratch) / "previous.json"
+            record.write_text(json.dumps(previous), encoding="utf-8")
+            record.chmod(0o644)
+            os.replace(record, STATE)
+        build(current, DESTINATION)
         run("update-alternatives", "--install", LINK, GROUP, DESTINATION, "1")
         registered = True
         run("update-alternatives", "--set", GROUP, DESTINATION)
-    except (OSError, subprocess.CalledProcessError, KeyboardInterrupt):
+    except (Exception, KeyboardInterrupt):
         if registered:
             if alternative()[0] == DESTINATION:
                 choose_previous(previous)
@@ -109,11 +143,15 @@ def install():
     print("Darwin Glass greeter selected. It will appear the next time GDM starts.")
 
 
-def remove():
+def remove(owner=None):
     if not STATE.is_file():
+        if owner:
+            return
         raise RuntimeError("No rollback record was found. Inspect the GDM alternatives before changing them.")
-    current, _ = alternative()
     previous = json.loads(STATE.read_text(encoding="utf-8"))
+    if owner and previous.get("owner") != owner:
+        return
+    current, _ = alternative()
     if current == DESTINATION:
         choose_previous(previous)
     run("update-alternatives", "--remove", GROUP, DESTINATION)
@@ -125,14 +163,20 @@ def remove():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    commands.add_parser("install")
-    commands.add_parser("remove")
+    for name in ("install", "remove", "probe"):
+        commands.add_parser(name).add_argument("--owner")
     commands.add_parser("status")
     compile_cmd = commands.add_parser("build", help="compile against a chosen resource without changing GDM")
     compile_cmd.add_argument("base", type=Path)
     compile_cmd.add_argument("output", type=Path)
     args = parser.parse_args()
     try:
+        owner = getattr(args, "owner", None)
+        if owner is not None and not re.fullmatch(r"[a-f0-9]{32}", owner):
+            raise RuntimeError("Invalid greeter installation owner.")
+        if args.action == "probe":
+            print(probe(owner))
+            return 0
         if args.action == "build":
             output = args.output.absolute()
             if os.path.lexists(output):
@@ -150,9 +194,9 @@ def main():
         with (DIRECTORY / ".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if args.action == "install":
-                install()
+                install(owner)
             else:
-                remove()
+                remove(owner)
     except (RuntimeError, OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
         print(f"Darwin Glass greeter: {error}", file=sys.stderr)
         return 1

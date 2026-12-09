@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 import urllib.request
@@ -407,6 +408,52 @@ class AppearanceTests(unittest.TestCase):
 
 
 class TestCompletePreset(unittest.TestCase):
+    def test_ubuntu_dependencies_keep_existing_packages(self):
+        args = SimpleNamespace(app_theme="tahoe", flatpak_gtk=True, qt_theme=True, shell_theme=True)
+        with mock.patch.object(cg.system.shutil, "which", return_value=None):
+            packages, kvantum = cg.system.package_plan(
+                args, "49", lambda *args, **kwargs: "git:amd64\tinstalled\ndconf-cli\tconfig-files\n")
+        self.assertNotIn("git", packages)
+        self.assertIn("dconf-cli", packages)
+        self.assertIn("flatpak", packages)
+        self.assertIn("gnome-shell-extension-user-theme", packages)
+        self.assertTrue(kvantum)
+
+    def test_ubuntu_kvantum_package_fallback_installs_both_available_plugins(self):
+        result = SimpleNamespace(returncode=0, stdout="Package: qt-style-kvantum\n")
+        missing = SimpleNamespace(returncode=100, stdout="")
+        with mock.patch.object(cg.system, "sudo") as sudo, \
+             mock.patch.object(cg.system.subprocess, "run", side_effect=[missing, result, result]):
+            cg.system.install_packages(["dconf-cli"], True)
+        self.assertEqual(sudo.call_args_list, [
+            mock.call("/usr/bin/apt-get", "update"),
+            mock.call("/usr/bin/apt-get", "install", "--yes", "--no-remove",
+                      "dconf-cli", "qt6-style-kvantum", "qt5-style-kvantum"),
+        ])
+
+    def test_automatic_greeter_removal_respects_installation_owner(self):
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter = importlib.util.module_from_spec(greeter_spec)
+        greeter_spec.loader.exec_module(greeter)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state, resource = root / "previous.json", root / "gdm-theme.gresource"
+            resource.write_bytes(b"theme")
+            state.write_text(json.dumps({"owner": "same", "value": "/theme.gresource", "status": "auto"}))
+            with mock.patch.multiple(greeter, STATE=state, DESTINATION=resource), \
+                 mock.patch.object(greeter, "alternative", return_value=(resource, "manual")), \
+                 mock.patch.object(greeter, "run") as run:
+                greeter.remove("other")
+                run.assert_not_called()
+                self.assertTrue(state.is_file())
+                greeter.remove("same")
+                self.assertEqual(run.call_args_list, [
+                    mock.call("update-alternatives", "--auto", greeter.GROUP),
+                    mock.call("update-alternatives", "--remove", greeter.GROUP, resource),
+                ])
+            self.assertFalse(state.exists())
+            self.assertFalse(resource.exists())
+
     def test_flatpak_config_uses_sandbox_relative_imports_and_restores_user_css(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)

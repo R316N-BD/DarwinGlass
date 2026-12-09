@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import uuid
 
 import darwin_extras as extras
+import darwin_system as system
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path.home()
@@ -370,6 +371,8 @@ def rollback(state, journal=JOURNAL, interrupted=False):
     firefox = state.get("firefox")
     if firefox:
         extras.require_closed_firefox(Path(firefox["profile"]))
+    if state.get("greeter") and (not interrupted or system.greeter_status(run, state["owner"]) == "owned"):
+        system.change_greeter("remove", state["owner"])
     extras.restore_files(state.get("files", ()))
     if firefox and not interrupted:
         extras.restore_firefox_preference(firefox)
@@ -414,15 +417,53 @@ def publish_directory(staged, target):
             local.rename(target)
 
 
-def apply(args):
-    for name, ok, detail, critical in check_environment():
+def validate_environment(args, checks, missing_tools=False):
+    for name, ok, detail, critical in checks:
         if ok or not critical:
             continue
         # Local checkouts replace downloads, and a dry run never fetches.
         if name == "network" and (args.sources or args.dry_run):
             continue
+        if missing_tools and (name == "required commands" or
+                              (name == "extensions enabled" and not shutil.which("gsettings"))):
+            continue
         raise RuntimeError(detail)
+
+
+def apply(args):
+    configure_system = args.system and system.is_ubuntu()
+    if args.system and not configure_system:
+        print("Automatic package and login theme setup is available on Ubuntu.")
+    checks = check_environment()
+    tools_missing = any(name == "required commands" and not ok for name, ok, _, _ in checks)
+    validate_environment(args, checks, missing_tools=configure_system)
     match = re.search(r"GNOME Shell\s+(\d+)", run("gnome-shell", "--version", capture=True))
+
+    install_greeter = False
+    if configure_system:
+        packages, needs_kvantum = system.package_plan(args, match[1], run)
+        if args.dry_run:
+            if packages or needs_kvantum:
+                planned = packages + (["Kvantum"] if needs_kvantum else [])
+                print("Would install Ubuntu packages: " + ", ".join(planned))
+        else:
+            system.install_packages(packages, needs_kvantum)
+            if tools_missing:
+                validate_environment(args, check_environment())
+        if args.greeter:
+            greeter = system.greeter_status(run)
+            install_greeter = greeter == "available"
+            if install_greeter and args.dry_run:
+                print("Would install the Ubuntu GDM login theme.")
+            elif install_greeter:
+                require(("sudo", "gresource", "glib-compile-resources"))
+            elif greeter == "existing":
+                print("Preserving the existing Darwin Glass greeter.")
+            else:
+                print("The Ubuntu GDM theme alternative is unavailable on this system.")
+        if args.dry_run and tools_missing:
+            print("The desktop plan requires the Ubuntu utilities listed above.")
+            return
 
     color = "Light" if args.light else "Dark"
     base_theme = f"{'Tahoe' if args.app_theme == 'tahoe' else 'WhiteSur'}-{color}"
@@ -753,6 +794,10 @@ def apply(args):
                 if change["applied"] is None:
                     raise RuntimeError(f"dconf could not persist {key}.")
                 save(state)
+            if install_greeter:
+                state["greeter"] = True
+                save(state)
+                system.change_greeter("install", owner)
             state["phase"] = "installed"
             save(state)
         except (Exception, KeyboardInterrupt):
@@ -831,6 +876,7 @@ def setup(journal):
                               fonts=details, wallpapers_extra=details, shell_theme=details,
                               app_theme="tahoe" if preset == "full" else "whitesur",
                               flatpak_gtk=preset == "full", qt_theme=preset == "full",
+                              system=preset == "full", greeter=True,
                               tray=preset == "full", app_grid=preset == "full", dry_run=False))
 
 
@@ -898,6 +944,10 @@ def main():
     install.add_argument("--app-grid", action="store_true", help="organize a default GNOME app grid")
     install.add_argument("--full", action="store_true",
                          help="use the complete Tahoe preset with optional appearance modules")
+    install.add_argument("--no-system", dest="system", action="store_false", default=None,
+                         help="keep installation in the user account and skip APT and GDM")
+    install.add_argument("--no-greeter", dest="greeter", action="store_false",
+                         help="skip the Ubuntu GDM login theme")
     install.add_argument("--dry-run", action="store_true",
                          help="show the planned changes without applying them")
     actions.add_parser("doctor", help="check this system for Darwin Glass compatibility")
@@ -923,11 +973,16 @@ def main():
         args.flatpak_gtk = args.full
     if args.action == "install" and args.qt_theme is None:
         args.qt_theme = args.full
+    if args.action == "install" and args.system is None:
+        args.system = args.full
     if os.geteuid() == 0:
         parser.error("Run as your desktop user without sudo.")
     try:
         if args.action == "settings":
             return open_settings()
+        if args.action == "install" and args.dry_run:
+            apply(args)
+            return 0
         with locked_journal() as journal:
             if args.action == "doctor":
                 failures = 0
