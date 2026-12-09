@@ -476,6 +476,7 @@ def apply(args):
 
     color = "Light" if args.light else "Dark"
     palette = PALETTES[args.palette]
+    wallpaper = DATA / "darwin-glass" / palette.wallpaper
     accent = extras.ACCENTS[args.accent][0]
     base_theme = f"{'Tahoe' if args.app_theme == 'tahoe' else 'WhiteSur'}-{color}"
     theme = f"Darwin-Glass-{base_theme}"
@@ -577,7 +578,7 @@ def apply(args):
             print(f"  {target}")
         if args.fonts:
             print(f"  {DATA}/fonts/ (Inter + JetBrains Mono, user-space)")
-        values = settings(args, theme, icon, DATA / "darwin-glass/darwin-glass.svg")
+        values = settings(args, theme, icon, wallpaper)
         if args.expanded:
             print("\nExpanded modules configure GTK4, Firefox, the lock screen, icon overrides, blur and widgets during staging.")
         if extras.ROUNDED in additions:
@@ -647,8 +648,6 @@ def apply(args):
                 raise RuntimeError(f"WhiteSur did not build the expected icon theme {name}.")
         assets = staging / "wallpaper"
         shutil.copytree(ROOT / "assets", assets)
-        if args.palette == "ubuntu":
-            shutil.copy2(assets / "darwin-glass-ubuntu.svg", assets / "darwin-glass.svg")
         golden = source("golden-gate", staging, args.sources)
         stage_extension(golden / "core/extension", staging / GG, match[1], GG)
         integrate_panel(staging / GG)
@@ -750,7 +749,7 @@ def apply(args):
             if profile:
                 firefox = extras.prepare_firefox(files, profile, ROOT / "appearance", args.effect, palette)
 
-        values = settings(args, theme, icon, DATA / "darwin-glass/darwin-glass.svg")
+        values = settings(args, theme, icon, wallpaper)
         if args.cursor:
             values[DESKTOP + "interface/cursor-theme"] = extras.CURSOR_THEME
         if args.fonts:
@@ -896,7 +895,7 @@ def setup(journal, install_parser):
         options.append("--light")
     print("  Glass adds a soft edge glow. 3D Tilt adds pointer-responsive depth. Holographic adds shifting color.")
     options.extend(("--effect", choose("Effects", EFFECTS, "glass")))
-    print("  iPhone uses cool neutrals and blue. Ubuntu uses aubergine and orange.")
+    print("  iPhone pairs a Tahoe lake with cool blue. Ubuntu uses aubergine and orange. Cyber uses midnight tones and green.")
     options.extend(("--palette", choose("Colors", tuple(PALETTES), "iphone")))
     apply(install_options(install_parser.parse_args(options)))
 
@@ -919,9 +918,14 @@ def open_settings():
         raise RuntimeError("Open settings from a terminal in your logged-in GNOME session.")
     from darwin_preferences import Preferences
     from darwin_settings import launch
-    wallpaper = DATA / "darwin-glass/darwin-glass.svg"
+    with locked_journal() as journal:
+        name = json.loads(journal.read_text()).get("palette") if journal.is_file() else None
+    palette = PALETTES.get(name, PALETTES["iphone"])
+    wallpaper = DATA / "darwin-glass" / palette.wallpaper
     if not wallpaper.is_file():
-        wallpaper = ROOT / "assets/darwin-glass.svg"
+        # Older installations staged the chosen artwork at the same SVG path.
+        legacy = DATA / "darwin-glass/darwin-glass.svg"
+        wallpaper = legacy if legacy.is_file() else ROOT / "assets" / palette.wallpaper
     return launch(Preferences(locked_journal, read_key, write_key, save, variant),
                   wallpaper)
 
@@ -960,7 +964,7 @@ def main(argv=None):
     install.add_argument("--effect", choices=EFFECTS, default="glass",
                          help="choose Glass, pointer-responsive 3D Tilt, or Holographic surfaces")
     install.add_argument("--palette", choices=tuple(PALETTES), default="iphone",
-                         help="choose iPhone-inspired or Ubuntu colors")
+                         help="choose iPhone-inspired, Ubuntu, or Cyber colors")
     install.add_argument("--keep-wallpaper", action="store_true", help="keep the current desktop wallpaper")
     install.add_argument("--spotlight", action="store_true", help="use Tahoe's Spotlight instead of overview search")
     install.add_argument("--widgets", choices=("clock", "calendar", "both"),

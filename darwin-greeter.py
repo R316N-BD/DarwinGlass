@@ -21,8 +21,9 @@ DESTINATION = DIRECTORY / GROUP
 STATE = DIRECTORY / "previous.json"
 PREFIX = "/org/gnome/shell/theme/"
 GREETER_PALETTES = {
-    "iphone": ("darwin-glass.svg", "#191b22", "#84baff"),
+    "iphone": ("darwin-glass-tahoe.jpg", "#191b22", "#84baff"),
     "ubuntu": ("darwin-glass-ubuntu.svg", "#2c1024", "#ffa676"),
+    "cyber": ("darwin-glass-cyber.jpg", "#0d1b21", "#79ecae"),
 }
 
 
@@ -39,6 +40,8 @@ def theme_stylesheets(paths):
 
 def build(resource, output, palette="iphone"):
     wallpaper, background, focus_color = GREETER_PALETTES[palette]
+    asset = f"darwin-glass-greeter{Path(wallpaper).suffix}"
+    style = (PROJECT / "appearance/gdm.css").read_text().replace("@DARWIN_GREETER_WALLPAPER@", asset).encode()
     palette_css = f"""
 #lockDialogGroup {{ background-color: {background}; }}
 .login-dialog .modal-dialog-button:focus,
@@ -60,16 +63,16 @@ def build(resource, output, palette="iphone"):
                 raise RuntimeError("Unexpected path in the base resource.")
             content = run("gresource", "extract", resource, target, capture=True)
             if target in sheets:
-                content += b"\n" + (PROJECT / "appearance/gdm.css").read_bytes()
+                content += b"\n" + style
                 content += palette_css
             name = f"asset-{index}"
             (root / name).write_bytes(content)
             ElementTree.SubElement(bundle, "file", alias=str(alias)).text = name
-        reserved = PREFIX + "darwin-glass-greeter.svg"
-        if reserved in paths:
+        if any(PREFIX + "darwin-glass-greeter" + suffix in paths for suffix in (".jpg", ".svg")):
             raise RuntimeError("The base resource is already a Darwin Glass greeter.")
-        shutil.copyfile(PROJECT / "assets" / wallpaper, root / "wallpaper.svg")
-        ElementTree.SubElement(bundle, "file", alias=reserved.lstrip("/")).text = "wallpaper.svg"
+        reserved = PREFIX + asset
+        shutil.copyfile(PROJECT / "assets" / wallpaper, root / asset)
+        ElementTree.SubElement(bundle, "file", alias=reserved.lstrip("/")).text = asset
         spec = root / "manifest.xml"
         ElementTree.ElementTree(manifest).write(spec, encoding="utf-8", xml_declaration=True)
         temporary = root / "compiled.gresource"

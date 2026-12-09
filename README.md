@@ -10,11 +10,18 @@ Darwin Glass pairs Golden Gate's floating dock and glass panel with WhiteSur ico
 
 ![Golden Gate Quick Settings with Wi-Fi, Bluetooth, media controls, brightness and volume](previews/quick-settings.webp)
 
-The images are design mockups made with the project's wallpaper and WhiteSur icons. Live screenshots and a screencast are pending. See the [capture guide](previews/CAPTURE.md) for the scenes to record from a running GNOME session.
+The images are design mockups made with earlier coastal artwork and WhiteSur icons. The installer includes an original [Tahoe-inspired lake](assets/darwin-glass-tahoe.jpg), [Cyber midnight lake](assets/darwin-glass-cyber.jpg), or [Ubuntu coastal wallpaper](assets/darwin-glass-ubuntu.svg) depending on your palette. The [capture guide](previews/CAPTURE.md) lists scenes for a running GNOME session.
 
 ## Install on Ubuntu
 
 Use a terminal in the GNOME session you want to customize. The pinned Golden Gate extension declares GNOME Shell 48–51 compatibility. Run `gnome-shell --version` to check your version. Keep GNOME's Extensions switch enabled before installing.
+
+For a fresh installation, clone the repository and enter its folder:
+
+```sh
+git clone https://github.com/R316N-BD/DarwinGlass.git
+cd DarwinGlass
+```
 
 Open the startup menu as your regular user:
 
@@ -25,7 +32,7 @@ python3 darwin-glass.py
 1. **Full install** sets up the desktop and uses sudo for missing Ubuntu packages and the supported GDM login theme.
 2. **Desktop only** applies the same desktop preset using your existing packages. This is the default choice and runs without sudo.
 
-Choose dark or light, a surface effect, and a color palette after picking an install type. Press Enter at **Colors** for the default iPhone-inspired palette or type `ubuntu` for aubergine and orange. Press `q` on the first menu to exit. On an existing installation, the menu offers status and restore. `python3 darwin-glass.py setup` opens the same menu.
+Choose dark or light, a surface effect, and a color palette after picking an install type. Press Enter at **Colors** for the default iPhone-inspired palette and its original Tahoe-inspired alpine lake wallpaper. Type `ubuntu` for aubergine and orange, or `cyber` for an original midnight lake wallpaper with phosphor-green accents. Press `q` on the first menu to exit. On an existing installation, the menu offers status and restore. `python3 darwin-glass.py setup` opens the same menu.
 
 For a direct Full install, use:
 
@@ -54,10 +61,10 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--light` | Use the light variant of the selected theme and a pale glass dock. The default is dark. |
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
 | `--effect glass`, `tilt`, or `holographic` | Use glass with a soft edge glow, add beveled depth with pointer-responsive tilt, or use iridescent edges that change on hover and focus. Glass is the default. |
-| `--palette iphone` or `ubuntu` | Choose cool neutrals and blue or aubergine and orange. The palette applies to Darwin Glass surfaces, themed apps, the included wallpaper, and the greeter when installed. The default is `iphone`. |
+| `--palette iphone`, `ubuntu`, or `cyber` | Choose Tahoe blue, aubergine and orange, or midnight tones and phosphor green. The palette applies to Darwin Glass surfaces, themed apps, the included wallpaper, and the greeter when installed. The default is `iphone`. |
 | `--keep-wallpaper` | Keep the current background and picture mode. |
 | `--expanded` | Add Firefox, MacTahoe GTK4, the app-grid launcher, icon overrides, Orbit menus, the themed GNOME lock screen, and desktop extras. |
-| `--accent` (`iphone`, `ubuntu`, `ocean`, `iris`, `amber`, `rose`) | Override the palette's dock tint and GTK accents. |
+| `--accent` (`iphone`, `ubuntu`, `cyber`, `ocean`, `iris`, `amber`, `rose`) | Override the palette's dock tint and GTK accents. |
 | `--window-buttons left` or `right` | Choose the side for window controls. |
 | `--controls traffic` or `standard` | Choose expanded GTK4 title-button styling. |
 | `--firefox-profile PATH` | Style the selected Firefox profile. Can also be set on a standard install. |
@@ -85,7 +92,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 
 Clock and calendar cards get matching static finishes when installed. Expanded and Full carry the finish into GTK4 header bars and the styled Firefox toolbar. To switch effects after installing, restore the current preset and rerun setup or use `python3 darwin-glass.py install --full --effect holographic`.
 
-To switch palettes on an existing installation, restore the current preset and rerun setup. For a direct Ubuntu palette install, use `python3 darwin-glass.py install --full --palette ubuntu`.
+To switch palettes on an existing installation, restore the current preset and rerun setup. For the Cyber palette, use `python3 darwin-glass.py install --full --palette cyber`.
 
 Check a machine before installing (read-only):
 

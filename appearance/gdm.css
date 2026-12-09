@@ -1,7 +1,7 @@
 /* Darwin Glass greeter — authentication and layout are supplied by GDM. */
 #lockDialogGroup {
   background-color: #102235;
-  background-image: url("resource:///org/gnome/shell/theme/darwin-glass-greeter.svg");
+  background-image: url("resource:///org/gnome/shell/theme/@DARWIN_GREETER_WALLPAPER@");
   background-repeat: no-repeat;
   background-position: center;
   background-size: cover;
