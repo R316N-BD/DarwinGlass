@@ -90,22 +90,26 @@ test('extension errors and internal animation errors trigger immediate fallback'
 test('health rejects a blank dock and hides primary actors before backup starts', () => {
     const {tahoeDockHealth} = load('tahoe-dock-health.js', 'tahoeDockHealth');
     const hidden = [];
+    const icons = [];
     const dock = {
         _onChrome: true, mapped: true, opacity: 255,
         _monitor: {x: 0, y: 0, width: 800, height: 600},
         _background: {get_transformed_position: () => [350, 550], get_transformed_size: () => [80, 45]},
-        renderArea: {opacity: 255}, _icons: [],
+        renderArea: {opacity: 255, get_children: () => icons}, _icons: null,
         hide: () => hidden.push('dock'), struts: {hide: () => hidden.push('struts')},
         dwell: {hide: () => hidden.push('dwell')},
     };
     const source = {docks: [dock], destroyDocks: () => hidden.push('destroy'),
         _showMainOverviewDash: visible => hidden.push(visible ? 'restore dash' : 'hide dash')};
     assert.equal(tahoeDockHealth.ready(source), false);
-    dock._icons.push({});
+    // Dash2Dock Lite clears _icons after animation, while the renderers stay on screen.
+    icons.push({name: 'd2daIcon', visible: true, mapped: true, opacity: 255});
     assert.equal(tahoeDockHealth.ready(source), true);
     dock._background.get_transformed_position = () => [350, 601];
     assert.equal(tahoeDockHealth.ready(source), false);
     dock._hidden = true;
+    assert.equal(tahoeDockHealth.ready(source), false);
+    source.autohide_dash = true;
     assert.equal(tahoeDockHealth.ready(source), true);
     tahoeDockHealth.suspend(source);
     tahoeDockHealth.suspend(source);

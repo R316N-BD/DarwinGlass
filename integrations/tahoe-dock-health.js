@@ -6,11 +6,18 @@ export const tahoeDockHealth = {
             return false;
 
         return (extension.docks ?? []).some(dock => {
-            if (!dock._onChrome || !dock._monitor || !dock._icons?.length)
+            if (!dock._onChrome || !dock._monitor)
+                return false;
+            // The animator drops _icons when it idles. Its renderers remain mounted.
+            const icons = dock.renderArea?.get_children().filter(actor =>
+                actor.name === 'd2daIcon' && actor.visible && actor.opacity > 0);
+            if (!icons?.length)
                 return false;
             if (dock._hidden)
-                return true;
+                return Boolean(extension.autohide_dash);
             if (!dock.mapped || !dock.opacity || !dock.renderArea?.opacity || !dock._background)
+                return false;
+            if (!icons.some(actor => actor.mapped))
                 return false;
 
             const [x, y] = dock._background.get_transformed_position();
