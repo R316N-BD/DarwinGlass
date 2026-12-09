@@ -96,6 +96,8 @@ class Preferences:
         current = {}
         defaults = {}
         for key, field in FIELDS.items():
+            if state.get("dock") == "tahoe" and key.startswith(GG + "dock-"):
+                continue
             record = state["keys"].get(key)
             if record is None:
                 continue

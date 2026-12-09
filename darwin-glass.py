@@ -30,16 +30,19 @@ LEGACY_JOURNAL = STATE_HOME / "coastal-glass/installation.json"
 GG = "golden-gate-gnome@artdustudiolinux.dev"
 SPOTLIGHT = "spotlight@nin"
 WIDGETS = "darwin-glass-widgets@r316n-bd.github.io"
-TAHOE_DOCK = "dash2dock-lite@icedman.github.com"
+TAHOE_DOCK_SOURCE = "dash2dock-lite@icedman.github.com"
+TAHOE_DOCK = "darwin-glass-tahoe-dock@r316n-bd.github.io"
+TAHOE_DOCK_SCHEMA = "org.gnome.shell.extensions.darwin-glass-tahoe-dock"
 SHELL = "/org/gnome/shell/"
 DESKTOP = "/org/gnome/desktop/"
-TAHOE_DOCK_SETTINGS = SHELL + "extensions/dash2dock-lite/"
+TAHOE_DOCK_SETTINGS = SHELL + "extensions/darwin-glass-tahoe-dock/"
 GG_SETTINGS = SHELL + "extensions/golden-gate-gnome/"
 WIDGET_SETTINGS = SHELL + "extensions/darwin-glass-widgets/"
 EXT_LISTS = ("enabled-extensions", "disabled-extensions")
 CONFLICTS = (
     "ubuntu-dock@ubuntu.com",
     "dash-to-dock@micxgx.gmail.com",
+    TAHOE_DOCK_SOURCE,
     TAHOE_DOCK,
     "dash-to-panel@jderose9.github.com",
     "blur-my-shell@aunetx",
@@ -205,13 +208,33 @@ def source(name, staging, local, selection=None):
     return checkout
 
 
-def stage_extension(src, dst, shell, expected_uuid):
+def stage_extension(src, dst, shell, expected_uuid, *, configure=None):
     meta = json.loads((src / "metadata.json").read_text())
     if meta["uuid"] != expected_uuid or shell not in meta["shell-version"]:
         raise RuntimeError(f"{expected_uuid} does not declare compatibility with GNOME {shell}.")
     shutil.copytree(src, dst, symlinks=True, ignore=shutil.ignore_patterns("gschemas.compiled"))
+    if configure:
+        configure(dst)
     if (dst / "schemas").is_dir():
         run("glib-compile-schemas", "--strict", dst / "schemas")
+
+
+def configure_tahoe_dock(extension, effect, reduced_motion):
+    meta = extension / "metadata.json"
+    values = json.loads(meta.read_text())
+    values.pop("_generated", None)
+    values.update({
+        "uuid": TAHOE_DOCK, "name": "Darwin Glass Tahoe Dock",
+        "schema-id": TAHOE_DOCK_SCHEMA, "settings-schema": TAHOE_DOCK_SCHEMA,
+    })
+    meta.write_text(json.dumps(values, indent=2) + "\n")
+    original_schema = "org.gnome.shell.extensions.dash2dock-lite"
+    schema = extension / "schemas" / f"{original_schema}.gschema.xml"
+    replace_once(schema, original_schema, TAHOE_DOCK_SCHEMA)
+    replace_once(schema, SHELL + "extensions/dash2dock-lite/", TAHOE_DOCK_SETTINGS)
+    schema.rename(schema.with_name(f"{TAHOE_DOCK_SCHEMA}.gschema.xml"))
+    replace_once(extension / "preferences/keys.js", original_schema, TAHOE_DOCK_SCHEMA)
+    extras.stage_tahoe_dock_effects(extension, ROOT, effect, reduced_motion, replace_once)
 
 
 def build_user_themes(checkout, target):
@@ -343,7 +366,7 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
         "animation-profile": "none" if gentle else "dynamic",
         "shell-blur-panel": False,
         "shell-blur-dock": False,
-    }.items() if not (tahoe_dock and key.startswith("dock-"))})
+    }.items()})
     if tahoe_dock:
         channels = rgb(extras.ACCENTS[args.accent][2 if args.light else 1])
         tint = (*(channel / 255 for channel in channels), glass_opacity)
@@ -481,7 +504,7 @@ def recoverable_paths():
     extensions = DATA / "gnome-shell/extensions"
     icon_names = ("Darwin-Glass-WhiteSur", "Darwin-Glass-WhiteSur-dark", "Darwin-Glass-WhiteSur-light")
     known = [
-        DATA / "darwin-glass", extensions / extras.LOCK, extensions / WIDGETS,
+        DATA / "darwin-glass", extensions / extras.LOCK, extensions / WIDGETS, extensions / TAHOE_DOCK,
         *(DATA / "icons" / name for name in icon_names),
         *(DATA / "themes" / f"Darwin-Glass-{theme}-{color}"
           for theme in ("WhiteSur", "Tahoe") for color in ("Dark", "Light")),
@@ -590,15 +613,9 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
     additions = [extras.LOCK]
     reuse = []
     search_dirs = extras.extension_dirs(DATA)
-    tahoe_dock = False
-    if args.dock != "golden-gate" and shell_version in {"48", "49", "50"}:
-        existing = extras.compatible_extension(search_dirs, (TAHOE_DOCK,), shell_version)
-        if existing:
-            reuse.append(existing)
-            tahoe_dock = True
-        elif not any(os.path.lexists(folder / TAHOE_DOCK) for folder in search_dirs):
-            additions.append(TAHOE_DOCK)
-            tahoe_dock = True
+    tahoe_dock = args.dock != "golden-gate" and shell_version in {"48", "49", "50"}
+    if tahoe_dock:
+        additions.append(TAHOE_DOCK)
     if args.dock != "golden-gate" and not tahoe_dock:
         print("Using the Golden Gate dock because the Tahoe dock is unavailable for this GNOME session.")
     if args.tray:
@@ -777,7 +794,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         for notice in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
             shutil.copy2(golden / notice, staging / GG / notice)
         staged_paths = [staged_theme, *(staged_icons / name for name in icons), assets, staging / GG]
-        tahoe_paths = [f"/extensions/{extension_id}/" for extension_id in tahoe_extensions]
+        tahoe_paths = [f"/extensions/{TAHOE_DOCK_SOURCE if uuid == TAHOE_DOCK else uuid}/"
+                       for uuid in tahoe_extensions]
         if args.spotlight:
             tahoe_paths.append(f"/extensions/{SPOTLIGHT}/")
         if args.wallpapers_extra:
@@ -802,6 +820,13 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             extras.stage_shell_palette(staging / WIDGETS, palette, "widgets")
             staged_paths.append(staging / WIDGETS)
         for extension_id in additions:
+            if extension_id == TAHOE_DOCK:
+                stage_extension(tahoe / "extensions" / TAHOE_DOCK_SOURCE,
+                                staging / TAHOE_DOCK, shell_version, TAHOE_DOCK_SOURCE,
+                                configure=lambda dock: configure_tahoe_dock(dock, args.effect, args.reduced_motion))
+                extras.stage_dock_watchdog(staging / GG, ROOT, TAHOE_DOCK, replace_once)
+                staged_paths.append(staging / TAHOE_DOCK)
+                continue
             if extension_id == extras.USER_THEME and build_user_themes_51:
                 checkout = source("user-themes", staging, args.sources)
                 extension_source = staging / "built-user-themes"
@@ -901,6 +926,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             values[key] = after
         owner = uuid.uuid4().hex
         state = {"phase": "installing", "owner": owner, "effect": args.effect, "palette": args.palette,
+                 "dock": "tahoe" if tahoe_dock else "golden-gate",
                  "paths": [], "keys": {}, "files": [],
                  "firefox": firefox}
         save(state)
@@ -975,6 +1001,8 @@ def show_status(state):
     print(f"Darwin Glass state: {state['phase']}")
     print(f"Surface effect: {state.get('effect', 'glass')}")
     print(f"Color palette: {state.get('palette', 'previous preset')}")
+    if state.get("dock"):
+        print(f"Dock preset: {state['dock']}")
     for path in state["paths"]:
         print(f"  {path}")
 

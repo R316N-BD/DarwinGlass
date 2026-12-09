@@ -552,6 +552,98 @@ def expand_dock(extension, appearance, replace_once):
         for (const app of favs) {""")
 
 
+def stage_dock_watchdog(extension, root, uuid, replace_once):
+    shutil.copy2(root / "integrations/dock-watchdog.js", extension / "darwin-dock-watchdog.js")
+    core = extension / "core.js"
+    replace_once(core, "const VERSION =",
+                 "import {DockWatchdog} from './darwin-dock-watchdog.js';\n\nconst VERSION =")
+    replace_once(core, "        this._syncModules();\n        this._logger.info(`enabled",
+                 f"""        this._syncModules();
+        this._dockWatchdog = new DockWatchdog('{uuid}', () => {{
+            if (!this._registry.enable('dock'))
+                console.error('Darwin Glass: the Golden Gate backup dock also failed to start.');
+        }});
+        this._dockWatchdog.start();
+        this._logger.info(`enabled""")
+    replace_once(core, "        this._disconnectSettings();",
+                 """        this._dockWatchdog?.stop();
+        this._dockWatchdog = null;
+        this._disconnectSettings();""")
+    replace_once(core, "const shouldEnable = enabledIds === null || enabledIds.includes(mod.id);",
+                 """const shouldEnable = enabledIds === null || enabledIds.includes(mod.id) ||
+                (mod.id === 'dock' && this._dockWatchdog?.usingFallback);""")
+
+
+def stage_tahoe_dock_effects(extension, root, effect, reduced_motion, replace_once):
+    for name in ("surface-effects.js", "tahoe-dock-health.js"):
+        shutil.copy2(root / "integrations" / name, extension / f"darwin-{name}")
+    extension_js = extension / "extension.js"
+    for path in (extension_js, extension / "prefs.js"):
+        source = path.read_text()
+        path.write_text(source.replace(".config/d2da/", ".config/darwin-glass-tahoe-dock/"))
+    replace_once(extension_js, "export default class Dash2DockLiteExt extends Extension {",
+                 """import {dockFinish} from './darwin-surface-effects.js';
+import {tahoeDockHealth} from './darwin-tahoe-dock-health.js';
+
+export default class Dash2DockLiteExt extends Extension {
+  darwinDockReady() {
+    return tahoeDockHealth.ready(this);
+  }
+
+  darwinSuspendDock() {
+    tahoeDockHealth.suspend(this);
+  }""")
+    replace_once(extension_js, "  enable() {",
+                 """  enable() {
+    this.darwinDockFailed = false;
+    this.darwinDockSuspended = false;""")
+    replace_once(extension_js, """    d.dock();
+    this.dock = d;
+    this.docks.push(this.dock);""",
+                 """    this.dock = d;
+    this.docks.push(d);
+    d.dock();""")
+    replace_once(extension_js, "  createTheDocks() {",
+                 """  createTheDocks() {
+    if (this.darwinDockSuspended) return;
+""")
+    replace_once(extension_js, "    this._backgroundStyle = `${border_style} ${panel_borders}`;",
+                 f"""    this._backgroundStyle = `${{border_style}} ${{panel_borders}}`;
+    this._darwinHoverStyle = null;
+    if (!this.panel_mode) {{
+      const [r, g, b, opacity] = this.background_color;
+      const colors = [r, g, b].map(value => Math.round(value * 255));
+      const base = border_style.replace(' !important', '');
+      this._backgroundStyle = base + dockFinish('{effect}', colors, opacity);
+      if ('{effect}' === 'holographic')
+        this._darwinHoverStyle = base + dockFinish('holographic', colors, opacity, true);
+    }}""")
+    dock_js = extension / "dock.js"
+    replace_once(dock_js, "      this.animator.animate(dt);",
+                 """      if (this.extension.darwinDockFailed) return;
+      try {
+        this.animator.animate(dt);
+      } catch (error) {
+        this.extension.darwinDockFailed = true;
+        console.error('Darwin Glass: Tahoe dock animation failed', error);
+        return;
+      }""")
+    animator = extension / "animator.js"
+    replace_once(animator, "      dock._background.style = dock.extension._backgroundStyle;",
+                 """      const focusedStyle = nearestIcon && St.Settings.get().enable_animations
+        ? dock.extension._darwinHoverStyle : null;
+      const style = focusedStyle ?? dock.extension._backgroundStyle;
+      if (dock._background.style !== style)
+        dock._background.style = style;""")
+    if effect == "tilt" and not reduced_motion:
+        replace_once(animator, "import St from 'gi://St';",
+                     "import St from 'gi://St';\nimport {tiltDockIcon} from './darwin-surface-effects.js';")
+        replace_once(animator, "        let renderer = icon._renderer;",
+                     """        let renderer = icon._renderer;
+        tiltDockIcon(renderer, icon, pointer, nearestIcon === icon &&
+          St.Settings.get().enable_animations);""")
+
+
 def translate_panel_labels(path):
     labels = {
         "Caméra": "Camera",

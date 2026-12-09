@@ -46,7 +46,22 @@ export function attachTilt(trigger, surface) {
     });
 }
 
-export function dockFinish(effect, tint, opacity) {
+export function tiltDockIcon(renderer, icon, pointer, active) {
+    let x = 0;
+    let y = 0;
+    if (active && icon.width > 0 && icon.height > 0) {
+        const [ok, localX, localY] = icon.transform_stage_point(pointer[0], pointer[1]);
+        if (ok) {
+            x = Math.max(-1, Math.min(1, 2 * localX / icon.width - 1));
+            y = Math.max(-1, Math.min(1, 2 * localY / icon.height - 1));
+            renderer.set_pivot_point(0.5, 0.5);
+        }
+    }
+    renderer.rotation_angle_x = -8 * y;
+    renderer.rotation_angle_y = 9 * x;
+}
+
+export function dockFinish(effect, tint, opacity, highlighted = false) {
     if (opacity <= 0.01)
         return '';
 
@@ -66,9 +81,11 @@ export function dockFinish(effect, tint, opacity) {
         return `rgba(${rgb.join(',')},${opacity.toFixed(2)})`;
     };
     if (effect === 'holographic') {
+        const leading = highlighted ? [102, 172, 217] : [175, 110, 196];
+        const trailing = highlighted ? [231, 146, 176] : [77, 169, 166];
         return 'background-gradient-direction: horizontal; ' +
-            `background-gradient-start: ${color([175, 110, 196], 0.55)}; ` +
-            `background-gradient-end: ${color([77, 169, 166], 0.5)}; ` +
+            `background-gradient-start: ${color(leading, 0.55)}; ` +
+            `background-gradient-end: ${color(trailing, 0.5)}; ` +
             'border-top-color: rgba(233, 188, 249, 0.78); ' +
             'border-left-color: rgba(249, 183, 125, 0.65); ' +
             'border-bottom-color: rgba(143, 222, 207, 0.62); ';
