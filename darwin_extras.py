@@ -44,7 +44,6 @@ FONT_SETTINGS = {
     DESKTOP + "interface/font-name": "Inter 11",
     DESKTOP + "interface/document-font-name": "Inter 11",
     DESKTOP + "wm/preferences/titlebar-font": "Inter Bold 11",
-    DESKTOP + "interface/monospace-font-name": "JetBrains Mono 11",
 }
 APPINDICATOR = "appindicatorsupport@rgcjonas.gmail.com"
 TRAY_EXTENSIONS = ("ubuntu-appindicators@ubuntu.com", APPINDICATOR)
@@ -466,15 +465,12 @@ def desktop_settings(run, data):
     values = {}
     if shutil.which("fc-match"):
         sans = run("fc-match", "--format=%{family}", "Inter", capture=True)
-        mono = run("fc-match", "--format=%{family}", "JetBrains Mono", capture=True)
         if "Inter" in sans.split(","):
             values.update({
                 DESKTOP + "interface/font-name": "Inter 11",
                 DESKTOP + "interface/document-font-name": "Inter 11",
                 DESKTOP + "wm/preferences/titlebar-font": "Inter Bold 11",
             })
-        if "JetBrains Mono" in mono.split(","):
-            values[DESKTOP + "interface/monospace-font-name"] = "JetBrains Mono 11"
     if "org.gnome.Ptyxis" in schemas and "org.gnome.Ptyxis.Profile" in relocatable:
         identifier = run("gsettings", "get", "org.gnome.Ptyxis",
                          "default-profile-uuid", capture=True).strip().strip("'")
