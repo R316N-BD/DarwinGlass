@@ -16,7 +16,13 @@ The images are design mockups made with the project's wallpaper and WhiteSur ico
 
 Use a terminal in the GNOME session you want to customize. The pinned Golden Gate extension declares GNOME Shell 48–51 compatibility. Run `gnome-shell --version` to check your version. Keep GNOME's Extensions switch enabled before installing.
 
-Install the required utilities if they're missing:
+For the complete Ubuntu setup, run this as your regular user. Full prompts for sudo when it needs to install missing system packages or set up the login theme.
+
+```sh
+python3 darwin-glass.py install --full
+```
+
+For a user-only install, use `--no-system`. Install any missing utilities first:
 
 ```sh
 sudo apt install git dconf-cli libglib2.0-bin libglib2.0-dev-bin gtk-update-icon-cache xz-utils python3
@@ -34,7 +40,7 @@ Choose **full** for the complete desktop, **expanded** for the app and Shell ext
 python3 darwin-glass.py install --spotlight --widgets both
 ```
 
-The installation uses the existing account and fetches pinned revisions from GitHub. The standard and expanded desktop installers run in your user account. The GDM greeter has a separate system command.
+The installer fetches theme components from pinned revisions. Standard and Expanded run in your user account. Full also prepares Ubuntu packages and the supported GDM greeter.
 
 | Install option | Effect |
 | --- | --- |
@@ -58,8 +64,10 @@ The installation uses the existing account and fetches pinned revisions from Git
 | `--qt-theme` | Add the matching theme for native Qt Widgets apps when Kvantum Manager is installed. Full enables this by default. Use `--no-qt-theme` to skip it. |
 | `--tray` | Surface app status icons in the top bar through a compatible AppIndicator extension. |
 | `--app-grid` | Organize a default GNOME app grid with installed apps and optional Utilities and Productivity folders. |
-| `--full` | Enable the Tahoe GTK3 preset, expanded modules, Spotlight, both widgets, status icons, app organization, cursor, fonts, wallpapers, rounded windows, and optional Tahoe Shell styling. |
-| `--sources <dir>` | Offline mode: use existing checkouts of the upstreams at their pinned commits instead of fetching from GitHub. |
+| `--full` | Enable the full theme and desktop modules. On Ubuntu, also install missing APT dependencies and apply the supported GDM login theme. |
+| `--no-system` | Skip APT and the GDM login theme. |
+| `--no-greeter` | Install Ubuntu dependencies and the desktop preset with the current login theme. |
+| `--sources <dir>` | Replace GitHub downloads with existing checkouts at the pinned commits. Use `--no-system` to skip APT downloads. |
 | `--dry-run` | Print the planned paths, downloads, and settings changes without applying anything. |
 
 Check a machine before installing (read-only):
@@ -76,7 +84,7 @@ python3 darwin-glass.py install --full
 
 Full pairs MacTahoe's GTK3 and GTK4 styling with the Golden Gate dock and Quick Settings, WhiteSur icons, and Darwin Glass Spotlight actions. It fetches prepared theme archives from a pinned MacTahoe revision. It reuses a compatible AppIndicator extension when installed and keeps the app folders and ordering you already configured. The **Darwin Glass Settings** app and **restore** action work with this preset.
 
-The optional MacTahoe Shell appearance reuses a compatible User Themes extension when available. The installer can also stage User Themes for GNOME 50 or the official 51.0 release for GNOME 51. The lock screen uses the user preset. [The GDM login appearance](#optional-ubuntu-login-screen) has its own install command.
+The MacTahoe Shell appearance reuses a compatible User Themes extension when available. On Ubuntu, Full installs the distro extension for GNOME 48 or 49 when needed. The installer can also stage User Themes for GNOME 50 or the official 51.0 release for GNOME 51. The lock screen uses the user preset. The [Ubuntu login theme](#ubuntu-login-screen) applies the next time GDM starts.
 
 ## App theme coverage
 
@@ -84,7 +92,7 @@ The optional MacTahoe Shell appearance reuses a compatible User Themes extension
 | --- | --- |
 | Native GTK | Applies MacTahoe GTK3 and GTK4 styling. Legacy GTK2 apps can also use the matching theme if their GTK2 engines are installed. |
 | Flatpak GTK | Copies light or dark theme assets into each installed app’s configuration directory. Existing GTK styles are loaded after the Darwin Glass imports. Reopen the apps to apply the theme. Reinstall the preset to include apps added later. |
-| Native Qt Widgets | Uses the MacTahoe Kvantum theme with the Kvantum plugin for the app’s Qt version. Install [Kvantum on Ubuntu](https://packages.ubuntu.com/stonking/qt-style-kvantum) before running Full, then log out and back in. If you already configured Qt styling, select **MacTahoe** or **MacTahoeDark** in Kvantum Manager. |
+| Native Qt Widgets | Uses the MacTahoe Kvantum theme. Ubuntu Full installs Kvantum if needed. Log out and back in to load the style. If you already configured Qt styling, select **MacTahoe** or **MacTahoeDark** in Kvantum Manager. |
 | Firefox | Styles the toolbar in a selected profile. |
 | Apps with custom interfaces | Web pages, Electron apps, Qt Quick apps, and apps with a built-in appearance setting use their own colors and layouts. |
 
@@ -123,17 +131,19 @@ For example, choose `--accent iris --window-buttons right --controls standard` w
 | Firefox, lock screen, and login | Darwin Glass Firefox styling, a GNOME lock-screen theme, and an optional Ubuntu GDM greeter |
 | Fonts, cursor, and background | Inter, JetBrains Mono, the Tahoe cursor, and abstract wallpapers |
 
-## Optional Ubuntu login screen
+## Ubuntu login screen
 
-The login screen is system-wide. This separate command is for Ubuntu installations where GDM uses the `gdm-theme.gresource` alternative. It compiles a new alternative based on the active theme and records the previous selection. It does not modify the distro’s theme package or restart GDM.
+Full applies the system-wide login theme on Ubuntu when GDM has a compatible `gdm-theme.gresource` alternative. It compiles a new alternative based on the active theme and records the previous selection. The new greeter appears the next time GDM starts. `python3 darwin-glass.py remove` restores the greeter installed by Full and keeps the Ubuntu packages available.
+
+To manage a standalone greeter separately:
 
 ```sh
-sudo apt install libglib2.0-dev
+sudo apt install libglib2.0-bin libglib2.0-dev-bin
 python3 darwin-greeter.py status
 sudo python3 darwin-greeter.py install
 ```
 
-The greeter appears the next time GDM starts. Restore it separately from the user theme:
+Restore a standalone greeter with:
 
 ```sh
 sudo python3 darwin-greeter.py remove
