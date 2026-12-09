@@ -194,6 +194,7 @@ class TestVisualCompleteness(unittest.TestCase):
         with mock.patch.object(cg, "apply") as apply:
             self.assertEqual(cg.main(["install", "--full", "--dry-run"]), 0)
         args = apply.call_args.args[0]
+        self.assertEqual(args.effect, "glass")
         for field in ("spotlight", "widgets", "expanded", "rounded_corners",
                       "cursor", "fonts", "wallpapers_extra", "shell_theme",
                       "flatpak_gtk", "qt_theme", "system", "greeter"):
@@ -202,16 +203,19 @@ class TestVisualCompleteness(unittest.TestCase):
     def test_startup_menu_uses_full_preset_with_system_option_explicit(self):
         with tempfile.TemporaryDirectory() as directory:
             journal = Path(directory) / "installation.json"
-            for argv, choice, changes_system in (([], "1", True), (["setup"], "", False)):
+            for argv, choice, changes_system, effect in (
+                ([], "1", True, "tilt"), (["setup"], "", False, "holographic")
+            ):
                 with self.subTest(choice=choice), \
                      mock.patch.object(cg, "locked_journal", return_value=contextlib.nullcontext(journal)), \
                      mock.patch.object(cg, "apply") as apply, \
-                     mock.patch("builtins.input", side_effect=[choice, "light"]), \
+                     mock.patch("builtins.input", side_effect=[choice, "light", effect]), \
                      contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(cg.main(argv), 0)
                     args = apply.call_args.args[0]
                     self.assertEqual(args.system, changes_system)
                     self.assertEqual(args.app_theme, "tahoe")
+                    self.assertEqual(args.effect, effect)
                     self.assertTrue(args.light)
                     self.assertIn("1. Full install", output.getvalue())
                     self.assertIn("2. Desktop only", output.getvalue())
@@ -417,6 +421,29 @@ class AppearanceTests(unittest.TestCase):
 
 
 class TestCompletePreset(unittest.TestCase):
+    def test_gtk_effect_layers_on_top_of_base_styles(self):
+        appearance = ROOT / "appearance"
+        base = cg.extras.gtk_style(appearance, "ocean", "traffic")
+        for effect in ("tilt", "holographic"):
+            with self.subTest(effect=effect):
+                stylesheet = cg.extras.gtk_style(appearance, "ocean", "traffic", effect)
+                self.assertEqual(stylesheet, base + b"\n" + (appearance / f"{effect}-gtk4.css").read_bytes())
+
+    def test_firefox_effect_preserves_profile_styles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile = Path(directory)
+            chrome = profile / "chrome"
+            chrome.mkdir()
+            styles = chrome / "userChrome.css"
+            styles.write_bytes(b'@charset "UTF-8";\n/* Existing stylesheet */\n')
+            (profile / "prefs.js").touch()
+            changes = []
+            cg.extras.prepare_firefox(changes, profile, ROOT / "appearance", "holographic")
+            planned = {Path(record["path"]): record["data"] for record in changes}
+            self.assertIn(b"linear-gradient", planned[chrome / "darwin-glass.css"])
+            self.assertTrue(planned[styles].startswith(b'@charset "UTF-8";\n'))
+            self.assertTrue(planned[styles].endswith(b"/* Existing stylesheet */\n"))
+
     def test_ubuntu_dependencies_keep_existing_packages(self):
         args = SimpleNamespace(app_theme="tahoe", flatpak_gtk=True, qt_theme=True, shell_theme=True)
         with mock.patch.object(cg.system.shutil, "which", return_value=None):

@@ -1,0 +1,5 @@
+headerbar {
+  background-image: linear-gradient(115deg, rgba(177, 122, 203, 0.14),
+                                    rgba(237, 168, 124, 0.08) 52%, rgba(90, 182, 171, 0.13));
+  box-shadow: inset 0 1px rgba(222, 180, 245, 0.48);
+}

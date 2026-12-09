@@ -68,6 +68,7 @@ SOURCES = {
 COMMANDS = ("gnome-shell", "gnome-extensions", "gsettings", "dconf", "git", "bash",
             "tar", "xz", "gtk-update-icon-cache", "glib-compile-schemas")
 SUPPORTED_SHELLS = {"48", "49", "50", "51"}
+EFFECTS = ("glass", "tilt", "holographic")
 MIN_FREE_BYTES = 500 * 1024 * 1024
 
 
@@ -283,6 +284,13 @@ import {registerSpotlightActions} from './darwin-glass-actions.js';""")
         this._keybindingManager.listenFor(accelerator, () => this.toggleDarwinGlassSpotlight());
     }""")
     shutil.copy2(ROOT / "integrations" / "spotlight-actions.js", path.with_name("darwin-glass-actions.js"))
+
+
+def stage_spotlight_effect(extension, effect):
+    popup = extension / "lib/popup/widget/spotlightPopup.js"
+    replace_once(popup, "style_class: 'spotlight-container',",
+                 f"style_class: 'spotlight-container darwin-effect-{effect}',")
+    extras.append_surface_styles(extension, ROOT)
 
 
 def settings(args, theme, icon, wallpaper):
@@ -538,6 +546,7 @@ def apply(args):
 
     if args.dry_run:
         print("Darwin Glass dry run — no changes will be made.\n")
+        print(f"Surface effect: {args.effect}")
         planned = {name for name in SOURCES}
         if not (args.wallpapers_extra or args.spotlight or tahoe_extensions):
             planned.discard("tahoe")
@@ -635,6 +644,8 @@ def apply(args):
         golden = source("golden-gate", staging, args.sources)
         stage_extension(golden / "core/extension", staging / GG, match[1], GG)
         integrate_panel(staging / GG)
+        if args.effect != "glass":
+            extras.stage_surface_effect(staging / GG, ROOT, args.effect, args.reduced_motion, replace_once)
         if args.expanded:
             extras.expand_dock(staging / GG, ROOT / "appearance", replace_once)
             extras.expand_panel(staging / GG, replace_once)
@@ -656,9 +667,15 @@ def apply(args):
         if args.spotlight:
             stage_extension(tahoe / "extensions" / SPOTLIGHT, staging / SPOTLIGHT, match[1], SPOTLIGHT)
             integrate_spotlight(staging / SPOTLIGHT / "extension.js")
+            if args.effect != "glass":
+                stage_spotlight_effect(staging / SPOTLIGHT, args.effect)
             staged_paths.append(staging / SPOTLIGHT)
         if args.widgets:
             stage_extension(ROOT / "extensions" / WIDGETS, staging / WIDGETS, match[1], WIDGETS)
+            if args.effect != "glass":
+                replace_once(staging / WIDGETS / "extension.js", "style_class: 'darwin-glass-widgets',",
+                             f"style_class: 'darwin-glass-widgets darwin-effect-{args.effect}',")
+                extras.append_surface_styles(staging / WIDGETS, ROOT)
             staged_paths.append(staging / WIDGETS)
         for extension_id in additions:
             if extension_id == extras.USER_THEME and build_user_themes_51:
@@ -719,7 +736,7 @@ def apply(args):
         if args.expanded or args.firefox_profile:
             profile = extras.firefox_profile(HOME, args.firefox_profile)
             if profile:
-                firefox = extras.prepare_firefox(files, profile, ROOT / "appearance")
+                firefox = extras.prepare_firefox(files, profile, ROOT / "appearance", args.effect)
 
         values = settings(args, theme, icon, DATA / "darwin-glass/darwin-glass.svg")
         if args.cursor:
@@ -755,7 +772,7 @@ def apply(args):
         for key, (_, after) in lists.items():
             values[key] = after
         owner = uuid.uuid4().hex
-        state = {"phase": "installing", "owner": owner, "paths": [], "keys": {}, "files": [],
+        state = {"phase": "installing", "owner": owner, "effect": args.effect, "paths": [], "keys": {}, "files": [],
                  "firefox": firefox}
         save(state)
         try:
@@ -827,6 +844,7 @@ def choose(prompt, choices, default):
 
 def show_status(state):
     print(f"Darwin Glass state: {state['phase']}")
+    print(f"Surface effect: {state.get('effect', 'glass')}")
     for path in state["paths"]:
         print(f"  {path}")
 
@@ -862,6 +880,8 @@ def setup(journal, install_parser):
         options.append("--no-system")
     if choose("Appearance", ("dark", "light"), "dark") == "light":
         options.append("--light")
+    print("  Glass keeps the current look. 3D Tilt adds pointer-responsive depth. Holographic adds shifting color.")
+    options.extend(("--effect", choose("Effects", EFFECTS, "glass")))
     apply(install_options(install_parser.parse_args(options)))
 
 
@@ -916,6 +936,8 @@ def main(argv=None):
     install = actions.add_parser("install", help="install the theme in the current user account")
     install.add_argument("--light", action="store_true", help="apply the light app theme and dock variants")
     install.add_argument("--reduced-motion", action="store_true", help="reduce blur and dock animation")
+    install.add_argument("--effect", choices=EFFECTS, default="glass",
+                         help="choose Glass, pointer-responsive 3D Tilt, or Holographic surfaces")
     install.add_argument("--keep-wallpaper", action="store_true", help="keep the current desktop wallpaper")
     install.add_argument("--spotlight", action="store_true", help="use Tahoe's Spotlight instead of overview search")
     install.add_argument("--widgets", choices=("clock", "calendar", "both"),

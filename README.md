@@ -25,7 +25,7 @@ python3 darwin-glass.py
 1. **Full install** sets up the desktop and uses sudo for missing Ubuntu packages and the supported GDM login theme.
 2. **Desktop only** applies the same desktop preset using your existing packages. This is the default choice and runs without sudo.
 
-Choose dark or light after picking an install type. Press `q` on the first menu to exit. On an existing installation, the menu offers status and restore. `python3 darwin-glass.py setup` opens the same menu.
+Choose dark or light and a surface effect after picking an install type. Press `q` on the first menu to exit. On an existing installation, the menu offers status and restore. `python3 darwin-glass.py setup` opens the same menu.
 
 For a direct Full install, use:
 
@@ -53,6 +53,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--widgets clock`, `--widgets calendar`, or `--widgets both` | Install the optional desktop widgets with the selected cards visible. |
 | `--light` | Use the light variant of the selected theme and a pale glass dock. The default is dark. |
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
+| `--effect glass`, `tilt`, or `holographic` | Keep the current glass, add beveled depth with pointer-responsive tilt, or use iridescent edges that change on hover and focus. Glass is the default. |
 | `--keep-wallpaper` | Keep the current background and picture mode. |
 | `--expanded` | Add Firefox, MacTahoe GTK4, the app-grid launcher, icon overrides, Orbit menus, the themed GNOME lock screen, and desktop extras. |
 | `--accent` (`ocean`, `iris`, `amber`, `rose`) | Choose the dock tint and expanded GTK4 accent. |
@@ -74,6 +75,14 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--no-greeter` | Install Ubuntu dependencies and the desktop preset with the current login theme. |
 | `--sources <dir>` | Replace GitHub downloads with existing checkouts at the pinned commits. Use `--no-system` to skip APT downloads. |
 | `--dry-run` | Print the planned paths, downloads, and settings changes without applying anything. |
+
+### Surface effects
+
+- **Glass** uses the standard Darwin Glass appearance.
+- **3D Tilt** adds bevels and deeper shadows. Quick Settings tile contents and dock icons tilt toward the pointer on supported GNOME sessions. `--reduced-motion` and GNOME’s animation setting keep those surfaces still.
+- **Holographic** adds violet, amber, and teal reflections to Quick Settings, the dock, and Spotlight. Quick Settings buttons and Spotlight grid results shift color on hover or keyboard focus.
+
+Clock and calendar cards get matching static finishes when installed. Expanded and Full carry the finish into GTK4 header bars and the styled Firefox toolbar. To switch effects after installing, restore the current preset and rerun setup or use `python3 darwin-glass.py install --full --effect holographic`.
 
 Check a machine before installing (read-only):
 
