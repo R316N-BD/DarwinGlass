@@ -11,7 +11,8 @@ class GuiUnavailable(RuntimeError):
 
 
 def install_arguments(mode, appearance, palette, effect, widgets, *,
-                      spotlight, keep_wallpaper, reduced_motion, flatpak, qt, greeter):
+                      spotlight, keep_wallpaper, reduced_motion, flatpak, qt, greeter,
+                      replace_old=False):
     args = ["install", "--full", "--palette", palette, "--effect", effect, "--widgets", widgets]
     if mode == "desktop":
         args.append("--no-system")
@@ -29,6 +30,8 @@ def install_arguments(mode, appearance, palette, effect, widgets, *,
         args.append("--no-qt-theme")
     if not greeter:
         args.append("--no-greeter")
+    if replace_old:
+        args.append("--replace-old")
     return args
 
 
@@ -48,9 +51,11 @@ def terminal_command(script, args):
     raise RuntimeError("Install a terminal such as GNOME Terminal or run setup --terminal.")
 
 
-def launch_setup(script, read_state):
+def launch_setup(script, read_state, has_old_files):
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         raise GuiUnavailable("Open the installer from your GNOME desktop to use the graphical setup.")
+    # The setup form needs no accelerated graphics.
+    os.environ.setdefault("GSK_RENDERER", "cairo")
     try:
         import gi
 
@@ -106,6 +111,9 @@ def launch_setup(script, read_state):
             self.greeter = self._switch("Theme the Ubuntu login screen", True)
             self.mode.connect("notify::selected", self._sync_install_mode)
             self._sync_install_mode()
+            self.replace_old = None
+            if has_old_files():
+                self.replace_old = self._switch("Back up and replace old Darwin Glass files", True)
             self._button("Install", self._install, suggested=True)
             self.status.set_text("The installer opens a terminal for progress and sudo prompts.")
 
@@ -158,6 +166,7 @@ def launch_setup(script, read_state):
                 spotlight=self.spotlight.get_active(), keep_wallpaper=self.keep.get_active(),
                 reduced_motion=self.motion.get_active(), flatpak=self.flatpak.get_active(),
                 qt=self.qt.get_active(), greeter=self.greeter.get_active(),
+                replace_old=self.replace_old is not None and self.replace_old.get_active(),
             )
             self._run_terminal(args)
 

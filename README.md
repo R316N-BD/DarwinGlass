@@ -36,6 +36,8 @@ Choose an appearance, colors, surface effect, widgets, Spotlight, wallpaper, Fla
 
 Running `python3 darwin-glass.py` from an interactive GNOME terminal opens the same chooser when GTK is available. Use `python3 darwin-glass.py setup --terminal` for the text menu. For an existing installation, the graphical chooser offers **Open Appearance Settings** and **Restore previous desktop**.
 
+If a previous install left files without a saved installation record, setup offers **Back up and replace old Darwin Glass files**. The installer prints the backup path and leaves unrelated themes and extensions in place. For the equivalent Full install from the terminal, run `python3 darwin-glass.py install --full --replace-old`.
+
 For a direct Full install, use:
 
 ```sh
@@ -83,6 +85,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--full` | Enable the full theme and desktop modules. On Ubuntu, also install missing APT dependencies and apply the supported GDM login theme. |
 | `--no-system` | Skip APT and the GDM login theme. |
 | `--no-greeter` | Install Ubuntu dependencies and the desktop preset with the current login theme. |
+| `--replace-old` | Back up leftover Darwin Glass assets before installing when there is no saved installation record. |
 | `--sources <dir>` | Replace GitHub downloads with existing checkouts at the pinned commits. Use `--no-system` to skip APT downloads. |
 | `--dry-run` | Print the planned paths, downloads, and settings changes without applying anything. |
 

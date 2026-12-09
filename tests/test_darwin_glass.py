@@ -238,7 +238,7 @@ class TestVisualCompleteness(unittest.TestCase):
     def test_graphical_choices_keep_disabled_components_disabled(self):
         cli = install_arguments("desktop", "light", "cyber", "tilt", "none",
                                 spotlight=False, keep_wallpaper=True, reduced_motion=True,
-                                flatpak=False, qt=False, greeter=False)
+                                flatpak=False, qt=False, greeter=False, replace_old=True)
         with mock.patch.object(cg, "apply") as apply:
             self.assertEqual(cg.main([*cli, "--dry-run"]), 0)
         args = apply.call_args.args[0]
@@ -247,6 +247,7 @@ class TestVisualCompleteness(unittest.TestCase):
         self.assertFalse(args.flatpak_gtk)
         self.assertFalse(args.qt_theme)
         self.assertFalse(args.greeter)
+        self.assertTrue(args.replace_old)
         self.assertIsNone(args.widgets)
         self.assertTrue(args.keep_wallpaper)
         self.assertTrue(args.reduced_motion)
@@ -260,6 +261,38 @@ class TestVisualCompleteness(unittest.TestCase):
             self.assertEqual(cg.main(["gui"]), 0)
         launch.assert_called_once_with()
         lock.assert_not_called()
+
+    def test_replace_old_backs_up_only_darwin_assets_and_restores_on_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / "data"
+            state = root / "state"
+            icon = data / "icons/Darwin-Glass-WhiteSur"
+            extensions = data / "gnome-shell/extensions"
+            owned = extensions / cg.GG
+            unrelated = extensions / "another-extension@example.com"
+            for path in (icon, owned, unrelated):
+                path.mkdir(parents=True)
+            (owned / ".darwin-glass-owner").touch()
+            with mock.patch.multiple(cg, DATA=data, STATE=state, CONFIG=root / "config", HOME=root), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                files = cg.recoverable_paths()
+                self.assertEqual(set(files), {icon, owned})
+                with cg.back_up_old_files(files, dry_run=True):
+                    self.assertTrue(icon.is_dir())
+                self.assertFalse(state.exists())
+                with self.assertRaisesRegex(RuntimeError, "test failure"):
+                    with cg.back_up_old_files(files, dry_run=False):
+                        self.assertFalse(icon.exists())
+                        self.assertTrue(unrelated.is_dir())
+                        raise RuntimeError("test failure")
+                self.assertTrue(icon.is_dir())
+                self.assertTrue(owned.is_dir())
+                with cg.back_up_old_files(files, dry_run=False):
+                    self.assertFalse(owned.exists())
+                self.assertFalse(icon.exists())
+                self.assertTrue(unrelated.is_dir())
+                self.assertEqual(len(list(state.glob("backup-*/**/icons/Darwin-Glass-WhiteSur"))), 1)
 
     def test_graphical_launch_keeps_paths_as_terminal_arguments(self):
         script = Path("/some folder/darwin-glass.py")
@@ -296,7 +329,7 @@ class TestNewFeatures(unittest.TestCase):
 
     def test_dry_run_returns_before_staging(self):
         """--dry-run must bail out before any tempdir/staging/download."""
-        apply_src = inspect.getsource(cg.apply)
+        apply_src = inspect.getsource(cg.apply_desktop)
         self.assertLess(apply_src.index("args.dry_run"),
                         apply_src.index("TemporaryDirectory"),
                         "dry-run check happens after staging has begun")

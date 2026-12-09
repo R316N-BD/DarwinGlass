@@ -441,6 +441,65 @@ def validate_environment(args, checks, missing_tools=False):
         raise RuntimeError(detail)
 
 
+def recoverable_paths():
+    extensions = DATA / "gnome-shell/extensions"
+    icon_names = ("Darwin-Glass-WhiteSur", "Darwin-Glass-WhiteSur-dark", "Darwin-Glass-WhiteSur-light")
+    known = [
+        DATA / "darwin-glass", extensions / extras.LOCK, extensions / WIDGETS,
+        *(DATA / "icons" / name for name in icon_names),
+        *(DATA / "themes" / f"Darwin-Glass-{theme}-{color}"
+          for theme in ("WhiteSur", "Tahoe") for color in ("Dark", "Light")),
+    ]
+    candidates = [
+        *(path for parent in (DATA / "icons", DATA / "themes", extensions) for path in parent.glob("*")),
+        CONFIG / "Kvantum/MacTahoe",
+        *(HOME / ".var/app").glob(f"*/config/{extras.FLATPAK_THEME_DIR}"),
+    ]
+    marked = [
+        path for path in candidates
+        if not path.is_symlink() and any(
+            (path / marker).is_file() and not (path / marker).is_symlink()
+            for marker in (".darwin-glass-owner", ".coastal-glass-owner")
+        )
+    ]
+    return [path for path in dict.fromkeys([*known, *marked]) if os.path.lexists(path)]
+
+
+@contextmanager
+def back_up_old_files(paths, dry_run):
+    if dry_run:
+        for path in paths:
+            print(f"Would back up: {path}")
+        yield
+        return
+    if not paths:
+        yield
+        return
+    STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    backup = Path(tempfile.mkdtemp(prefix="backup-", dir=STATE))
+    print(f"Backing up old Darwin Glass files to {backup}", flush=True)
+    moved = []
+    try:
+        for path in paths:
+            if not os.path.lexists(path):
+                continue
+            destination = backup / path.absolute().relative_to("/")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(path, destination)
+            moved.append((path, destination))
+        yield
+    except (Exception, KeyboardInterrupt):
+        for path, destination in reversed(moved):
+            if os.path.lexists(path):
+                print(f"Could not restore {path}. The backup remains at {destination}.")
+                continue
+            try:
+                shutil.move(destination, path)
+            except OSError as error:
+                print(f"Could not restore {path}: {error}. The backup remains at {destination}.")
+        raise
+
+
 def apply(args):
     configure_system = args.system and system.is_ubuntu()
     if args.system and not configure_system:
@@ -476,6 +535,12 @@ def apply(args):
             print("The desktop plan requires the Ubuntu utilities listed above.")
             return
 
+    old_files = recoverable_paths() if args.replace_old else []
+    with back_up_old_files(old_files, args.dry_run):
+        apply_desktop(args, match[1], install_greeter, old_files)
+
+
+def apply_desktop(args, shell_version, install_greeter, old_files):
     color = "Light" if args.light else "Dark"
     palette = PALETTES[args.palette]
     wallpaper = DATA / "darwin-glass" / palette.wallpaper
@@ -490,7 +555,7 @@ def apply(args):
     reuse = []
     search_dirs = extras.extension_dirs(DATA)
     if args.tray:
-        existing = extras.compatible_extension(search_dirs, extras.TRAY_EXTENSIONS, match[1])
+        existing = extras.compatible_extension(search_dirs, extras.TRAY_EXTENSIONS, shell_version)
         if existing:
             reuse.append(existing)
         elif not any((folder / extras.APPINDICATOR).exists() for folder in search_dirs):
@@ -501,25 +566,25 @@ def apply(args):
         additions.extend((extras.LOCK, extras.ORBIT))
         if not args.reduced_motion:
             additions.append(extras.BLUR)
-            if match[1] in {"48", "49", "50"}:
+            if shell_version in {"48", "49", "50"}:
                 additions.append(extras.GLASS_WIDGETS)
             else:
                 print("The enhanced widget bundle declares GNOME 48–50. Darwin Glass widgets remain available.")
     if args.rounded_corners:
-        if match[1] in {"48", "49", "50"}:
+        if shell_version in {"48", "49", "50"}:
             additions.append(extras.ROUNDED)
         else:
             print("Rounded corners declare GNOME 48–50; skipped on this Shell.")
     if args.shell_theme:
-        existing = extras.compatible_extension(search_dirs, (extras.USER_THEME,), match[1])
+        existing = extras.compatible_extension(search_dirs, (extras.USER_THEME,), shell_version)
         if existing:
             reuse.append(existing)
-        elif match[1] in {"50", "51"} and not any((folder / extras.USER_THEME).exists() for folder in search_dirs):
+        elif shell_version in {"50", "51"} and not any((folder / extras.USER_THEME).exists() for folder in search_dirs):
             additions.append(extras.USER_THEME)
         else:
             print("Install the User Themes extension for this GNOME version to enable the optional Shell theme.")
     use_shell_theme = extras.USER_THEME in (*additions, *reuse)
-    build_user_themes_51 = match[1] == "51" and extras.USER_THEME in additions
+    build_user_themes_51 = shell_version == "51" and extras.USER_THEME in additions
     tahoe_extensions = [uuid for uuid in additions if uuid != extras.LOCK
                         and (uuid != extras.USER_THEME or not build_user_themes_51)]
     flatpak_configs = extras.flatpak_configs(HOME, run) if args.flatpak_gtk else []
@@ -548,8 +613,10 @@ def apply(args):
     if install_qt_theme:
         dirs.append(qt_theme)
     for target in dirs:
-        if os.path.lexists(target):
-            raise RuntimeError(f"An existing installation occupies {target}. Preserve or move it before proceeding.")
+        if os.path.lexists(target) and not (args.dry_run and target in old_files):
+            suggestion = ("Preserve or move this folder before continuing." if args.replace_old else
+                          "Use --replace-old for leftover Darwin Glass files.")
+            raise RuntimeError(f"An existing installation occupies {target}. {suggestion}")
 
     if args.dry_run:
         print("Darwin Glass dry run — no changes will be made.\n")
@@ -651,7 +718,7 @@ def apply(args):
         assets = staging / "wallpaper"
         shutil.copytree(ROOT / "assets", assets)
         golden = source("golden-gate", staging, args.sources)
-        stage_extension(golden / "core/extension", staging / GG, match[1], GG)
+        stage_extension(golden / "core/extension", staging / GG, shell_version, GG)
         integrate_panel(staging / GG)
         extras.stage_surface_effect(staging / GG, ROOT, args.effect, args.reduced_motion, replace_once)
         extras.stage_panel_palette(staging / GG, palette, replace_once)
@@ -674,13 +741,13 @@ def apply(args):
             tahoe_paths.append("/configs/extensions.dconf")
         tahoe = source("tahoe", staging, args.sources, tahoe_paths) if tahoe_paths else None
         if args.spotlight:
-            stage_extension(tahoe / "extensions" / SPOTLIGHT, staging / SPOTLIGHT, match[1], SPOTLIGHT)
+            stage_extension(tahoe / "extensions" / SPOTLIGHT, staging / SPOTLIGHT, shell_version, SPOTLIGHT)
             integrate_spotlight(staging / SPOTLIGHT / "extension.js")
             stage_spotlight_effect(staging / SPOTLIGHT, args.effect)
             extras.stage_shell_palette(staging / SPOTLIGHT, palette, "spotlight")
             staged_paths.append(staging / SPOTLIGHT)
         if args.widgets:
-            stage_extension(ROOT / "extensions" / WIDGETS, staging / WIDGETS, match[1], WIDGETS)
+            stage_extension(ROOT / "extensions" / WIDGETS, staging / WIDGETS, shell_version, WIDGETS)
             if args.effect != "glass":
                 replace_once(staging / WIDGETS / "extension.js", "style_class: 'darwin-glass-widgets',",
                              f"style_class: 'darwin-glass-widgets darwin-effect-{args.effect}',")
@@ -695,7 +762,7 @@ def apply(args):
             else:
                 root = ROOT if extension_id == extras.LOCK else tahoe
                 extension_source = root / "extensions" / extension_id
-            stage_extension(extension_source, staging / extension_id, match[1], extension_id)
+            stage_extension(extension_source, staging / extension_id, shell_version, extension_id)
             if extension_id == extras.LOCK:
                 extras.stage_shell_palette(staging / extension_id, palette, "lock")
             if extension_id == extras.ORBIT:
@@ -893,6 +960,8 @@ def setup(journal, install_parser):
     options = ["--full"]
     if mode == "2":
         options.append("--no-system")
+    if recoverable_paths() and choose("Back up and replace old Darwin Glass files?", ("yes", "no"), "yes") == "yes":
+        options.append("--replace-old")
     if choose("Appearance", ("dark", "light"), "dark") == "light":
         options.append("--light")
     print("  Glass adds a soft edge glow. 3D Tilt adds pointer-responsive depth. Holographic adds shifting color.")
@@ -939,7 +1008,7 @@ def open_setup_gui():
         with locked_journal() as journal:
             return json.loads(journal.read_text()) if journal.is_file() else None
 
-    return launch_setup(ROOT / "darwin-glass.py", read_state)
+    return launch_setup(ROOT / "darwin-glass.py", read_state, recoverable_paths)
 
 
 def install_options(args):
@@ -1022,6 +1091,8 @@ def main(argv=None):
                          help="keep installation in the user account and skip APT and GDM")
     install.add_argument("--no-greeter", dest="greeter", action="store_false",
                          help="skip the Ubuntu GDM login theme")
+    install.add_argument("--replace-old", action="store_true",
+                         help="back up orphaned Darwin Glass files before installing")
     install.add_argument("--dry-run", action="store_true",
                          help="show the planned changes without applying them")
     actions.add_parser("doctor", help="check this system for Darwin Glass compatibility")
