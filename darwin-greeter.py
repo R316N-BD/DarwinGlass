@@ -41,14 +41,13 @@ def theme_stylesheets(paths):
 def build(resource, output, palette="iphone"):
     wallpaper, background, focus_color = GREETER_PALETTES[palette]
     asset = f"darwin-glass-greeter{Path(wallpaper).suffix}"
-    style = (PROJECT / "appearance/gdm.css").read_text().replace("@DARWIN_GREETER_WALLPAPER@", asset).encode()
-    palette_css = f"""
-#lockDialogGroup {{ background-color: {background}; }}
-.login-dialog .modal-dialog-button:focus,
-.login-dialog .modal-dialog-back-button:focus {{
-  box-shadow: inset 0 0 0 1px {focus_color};
-}}
-""".encode()
+    style = (PROJECT / "appearance/gdm.css").read_text()
+    rgb = [int(background[index:index + 2], 16) for index in (1, 3, 5)]
+    for token, value in {
+        "WALLPAPER": asset, "BACKGROUND": background, "FOCUS": focus_color,
+        "GLASS": f"rgba({rgb[0]}, {rgb[1]}, {rgb[2]}, 0.88)",
+    }.items():
+        style = style.replace(f"@DARWIN_GREETER_{token}@", value)
     paths = run("gresource", "list", resource, capture=True).decode().splitlines()
     sheets = theme_stylesheets(paths)
     if not sheets:
@@ -63,8 +62,7 @@ def build(resource, output, palette="iphone"):
                 raise RuntimeError("Unexpected path in the base resource.")
             content = run("gresource", "extract", resource, target, capture=True)
             if target in sheets:
-                content += b"\n" + style
-                content += palette_css
+                content += b"\n" + style.encode()
             name = f"asset-{index}"
             (root / name).write_bytes(content)
             ElementTree.SubElement(bundle, "file", alias=str(alias)).text = name

@@ -66,8 +66,8 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
 | `--effect glass`, `tilt`, or `holographic` | Use glass with a soft edge glow, add beveled depth with pointer-responsive tilt, or use iridescent edges that change on hover and focus. Glass is the default. |
 | `--palette iphone`, `ubuntu`, or `cyber` | Choose Tahoe blue, aubergine and orange, or midnight tones and phosphor green. The palette applies to Darwin Glass surfaces, themed apps, the included wallpaper, and the greeter when installed. The default is `iphone`. |
-| `--keep-wallpaper` | Keep the current background and picture mode. |
-| `--expanded` | Add Firefox, MacTahoe GTK4, the app-grid launcher, icon overrides, Orbit menus, the themed GNOME lock screen, and desktop extras. |
+| `--keep-wallpaper` | Keep the current desktop background and picture mode. The lock screen still uses the selected palette's wallpaper. |
+| `--expanded` | Add Firefox, MacTahoe GTK4, the app-grid launcher, icon overrides, Orbit menus, and desktop extras. |
 | `--accent` (`iphone`, `ubuntu`, `cyber`, `ocean`, `iris`, `amber`, `rose`) | Override the palette's dock tint and GTK accents. |
 | `--window-buttons left` or `right` | Choose the side for window controls. |
 | `--controls traffic` or `standard` | Choose expanded GTK4 title-button styling. |
@@ -162,7 +162,7 @@ For example, choose `--accent iris --window-buttons right --controls standard` w
 
 ## Ubuntu login screen
 
-Full applies the system-wide login theme on Ubuntu when GDM has a compatible `gdm-theme.gresource` alternative. It compiles a new alternative based on the active theme and records the previous selection. The new greeter appears the next time GDM starts. `python3 darwin-glass.py remove` restores the greeter installed by Full and keeps the Ubuntu packages available.
+The GNOME lock screen uses the wallpaper for your selected palette, including when you keep a personal desktop background. Full applies the same palette to the Ubuntu login screen when GDM has a compatible `gdm-theme.gresource` alternative. The login screen uses the palette wallpaper, a glass sign-in card, rounded avatars, and a pill-shaped password field. Full records the previous greeter so `python3 darwin-glass.py remove` can restore it. Reboot after installing to load the updated greeter.
 
 To manage a standalone greeter separately:
 
