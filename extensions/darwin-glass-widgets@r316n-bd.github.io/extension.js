@@ -17,6 +17,20 @@ function calendarStart(date, weekStart) {
     return 1 - (first.getDay() - weekStart + 7) % 7;
 }
 
+function openCalendar(date) {
+    const dateMenu = Main.panel.statusArea.dateMenu;
+    dateMenu?.menu?.open();
+    if (date)
+        dateMenu?._calendar?.setDate(date);
+}
+
+function actionButton(child, name, action, styleClass = 'darwin-widget-action') {
+    const button = new St.Button({child, accessible_name: name, can_focus: true, x_expand: true,
+        style_class: styleClass});
+    button.connect('clicked', action);
+    return button;
+}
+
 export default class DarwinGlassWidgets extends Extension {
     enable() {
         this._settings = this.getSettings();
@@ -66,10 +80,18 @@ export default class DarwinGlassWidgets extends Extension {
 
         if (this._settings.get_boolean('show-clock')) {
             const clock = this._card();
+            const content = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL});
             this._clockTime = label('', 'darwin-clock-time');
             this._clockDate = label('', 'darwin-clock-date');
-            clock.add_child(this._clockTime);
-            clock.add_child(this._clockDate);
+            content.add_child(this._clockTime);
+            content.add_child(this._clockDate);
+            clock.add_child(actionButton(content, 'Open Clocks', () => {
+                const app = Shell.AppSystem.get_default().lookup_app('org.gnome.clocks.desktop');
+                if (app)
+                    app.activate();
+                else
+                    openCalendar();
+            }));
         }
         if (this._settings.get_boolean('show-calendar'))
             this._calendar = this._card();
@@ -121,9 +143,10 @@ export default class DarwinGlassWidgets extends Extension {
         const year = now.getFullYear();
         const weekStart = Shell.util_get_week_start();
         this._calendar.destroy_all_children();
-        this._calendar.add_child(label(now.toLocaleDateString(undefined, {
+        const heading = label(now.toLocaleDateString(undefined, {
             month: 'long', year: 'numeric',
-        }), 'darwin-calendar-heading'));
+        }), 'darwin-calendar-heading');
+        this._calendar.add_child(actionButton(heading, 'Open calendar', () => openCalendar()));
         const header = new St.BoxLayout({style_class: 'darwin-calendar-row'});
         this._calendar.add_child(header);
         for (let column = 0; column < 7; column++) {
@@ -141,8 +164,16 @@ export default class DarwinGlassWidgets extends Extension {
             for (let column = 0; column < 7; column++) {
                 const day = firstInWeek + column;
                 const current = day === now.getDate();
-                const text = day >= 1 && day <= last ? String(day) : '';
-                row.add_child(this._cell(text, current ? 'darwin-calendar-today' : ''));
+                if (day < 1 || day > last) {
+                    row.add_child(this._cell('', ''));
+                    continue;
+                }
+                const date = new Date(year, month, day, 12);
+                const text = label(String(day), current ? 'darwin-calendar-today' : '',
+                    Clutter.ActorAlign.CENTER);
+                const title = date.toLocaleDateString(undefined, {dateStyle: 'full'});
+                row.add_child(actionButton(text, title, () => openCalendar(date),
+                    'darwin-calendar-cell darwin-widget-action'));
             }
         }
     }

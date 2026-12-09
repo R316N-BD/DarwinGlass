@@ -494,12 +494,10 @@ def desktop_settings(run, data):
     return values
 
 
-def widget_settings(schema, enable_clock_calendar):
+def widget_settings(schema):
     path = SHELL + "extensions/liquidglass-widgets/"
     keys = ElementTree.parse(schema).getroot().findall(".//key")
     enabled = {"timer-enabled", "music-enabled"}
-    if enable_clock_calendar:
-        enabled.update(("calendar-enabled", "clock-analog-enabled"))
     return {path + key.attrib["name"]: key.attrib["name"] in enabled
             for key in keys if key.attrib["name"].endswith("-enabled") and key.attrib["type"] == "b"}
 

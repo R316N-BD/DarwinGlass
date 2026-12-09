@@ -12,7 +12,7 @@ class GuiUnavailable(RuntimeError):
 
 def install_arguments(mode, appearance, palette, effect, widgets, *,
                       spotlight, keep_wallpaper, reduced_motion, flatpak, qt, greeter,
-                      replace_old=False):
+                      replace_old=False, dock="auto"):
     args = ["install", "--full", "--palette", palette, "--effect", effect, "--widgets", widgets]
     if mode == "desktop":
         args.append("--no-system")
@@ -32,6 +32,8 @@ def install_arguments(mode, appearance, palette, effect, widgets, *,
         args.append("--no-greeter")
     if replace_old:
         args.append("--replace-old")
+    if dock != "auto":
+        args.extend(("--dock", dock))
     return args
 
 
@@ -102,6 +104,7 @@ def launch_setup(script, read_state, has_old_files):
             self.appearance = self._dropdown("Appearance", ("Dark", "Light"))
             self.palette = self._dropdown("Colors", ("iPhone-inspired", "Ubuntu", "Cyber"))
             self.effect = self._dropdown("Surface effect", ("Glass", "3D Tilt", "Holographic"))
+            self.dock = self._dropdown("Dock", ("Tahoe (automatic)", "Golden Gate"))
             self.widgets = self._dropdown("Desktop widgets", ("Clock and calendar", "Clock", "Calendar", "None"))
             self.spotlight = self._switch("Spotlight", True)
             self.keep = self._switch("Keep my wallpaper", False)
@@ -167,6 +170,7 @@ def launch_setup(script, read_state, has_old_files):
                 reduced_motion=self.motion.get_active(), flatpak=self.flatpak.get_active(),
                 qt=self.qt.get_active(), greeter=self.greeter.get_active(),
                 replace_old=self.replace_old is not None and self.replace_old.get_active(),
+                dock=("auto", "golden-gate")[self.dock.get_selected()],
             )
             self._run_terminal(args)
 

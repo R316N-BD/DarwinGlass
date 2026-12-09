@@ -238,7 +238,8 @@ class TestVisualCompleteness(unittest.TestCase):
     def test_graphical_choices_keep_disabled_components_disabled(self):
         cli = install_arguments("desktop", "light", "cyber", "tilt", "none",
                                 spotlight=False, keep_wallpaper=True, reduced_motion=True,
-                                flatpak=False, qt=False, greeter=False, replace_old=True)
+                                flatpak=False, qt=False, greeter=False, replace_old=True,
+                                dock="golden-gate")
         with mock.patch.object(cg, "apply") as apply:
             self.assertEqual(cg.main([*cli, "--dry-run"]), 0)
         args = apply.call_args.args[0]
@@ -248,6 +249,7 @@ class TestVisualCompleteness(unittest.TestCase):
         self.assertFalse(args.qt_theme)
         self.assertFalse(args.greeter)
         self.assertTrue(args.replace_old)
+        self.assertEqual(args.dock, "golden-gate")
         self.assertIsNone(args.widgets)
         self.assertTrue(args.keep_wallpaper)
         self.assertTrue(args.reduced_motion)
@@ -301,6 +303,22 @@ class TestVisualCompleteness(unittest.TestCase):
             command = terminal_command(script, ["install", "--full"])
         self.assertEqual(command[:3], ["/usr/bin/ptyxis", "--new-window", "--"])
         self.assertEqual(command[-3:], [str(script), "install", "--full"])
+
+    def test_tahoe_dock_replaces_the_golden_gate_dock_and_pauses_ubuntu_desktop_icons(self):
+        with mock.patch.object(cg, "apply") as apply:
+            self.assertEqual(cg.main(["install", "--full", "--dry-run"]), 0)
+        args = apply.call_args.args[0]
+        self.assertEqual(args.dock, "auto")
+        values = cg.settings(args, "theme", "icon", Path("/wallpaper"), tahoe_dock=True)
+        self.assertEqual(values[cg.GG_SETTINGS + "enabled-modules"], ["topbar"])
+        self.assertEqual(values[cg.TAHOE_DOCK_SETTINGS + "dock-location"], 0)
+        self.assertFalse(values[cg.TAHOE_DOCK_SETTINGS + "autohide-dash"])
+        self.assertNotIn(cg.GG_SETTINGS + "dock-icon-size", values)
+        with mock.patch.object(cg, "run", return_value="@as []"):
+            lists = cg.extension_lists(args, [cg.TAHOE_DOCK, cg.extras.GLASS_WIDGETS])
+        self.assertIn(cg.TAHOE_DOCK, lists[cg.SHELL + "enabled-extensions"][1])
+        self.assertNotIn(cg.TAHOE_DOCK, lists[cg.SHELL + "disabled-extensions"][1])
+        self.assertIn("ding@rastersoft.com", lists[cg.SHELL + "disabled-extensions"][1])
 
     def test_golden_gate_panel_labels_use_english(self):
         with tempfile.TemporaryDirectory() as directory:
