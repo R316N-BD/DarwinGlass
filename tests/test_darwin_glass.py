@@ -329,6 +329,22 @@ class TestVisualCompleteness(unittest.TestCase):
                               capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
+    def test_full_install_with_no_widgets_suspends_preexisting_widget_extensions(self):
+        with mock.patch.object(cg, "apply") as apply:
+            self.assertEqual(cg.main(["install", "--full", "--widgets", "none", "--dry-run"]), 0)
+        args = apply.call_args.args[0]
+        self.assertTrue(args.disable_widgets)
+        self.assertIsNone(args.widgets)
+        active = cg.variant([cg.WIDGETS, cg.extras.GLASS_WIDGETS, "ding@rastersoft.com"])
+        with mock.patch.object(cg, "run", side_effect=[active, "@as []"]):
+            lists = cg.extension_lists(args, [cg.TAHOE_DOCK])
+        enabled = lists[cg.SHELL + "enabled-extensions"][1]
+        disabled = lists[cg.SHELL + "disabled-extensions"][1]
+        self.assertNotIn(cg.WIDGETS, enabled)
+        self.assertNotIn(cg.extras.GLASS_WIDGETS, enabled)
+        self.assertIn(cg.extras.GLASS_WIDGETS, disabled)
+        self.assertIn("ding@rastersoft.com", enabled)
+
     def test_golden_gate_panel_labels_use_english(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "topbar.js"
