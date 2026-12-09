@@ -472,6 +472,49 @@ def repair_wallpapers(removing=()):
     return reset
 
 
+def write_diagnostics(output=None):
+    from darwin_diagnostics import capture, report, save_report
+
+    installation = {"record": "not found"}
+    for journal in (JOURNAL, LEGACY_JOURNAL):
+        try:
+            state = json.loads(journal.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            installation["record"] = "unreadable"
+            break
+        if not isinstance(state, dict):
+            installation["record"] = "invalid"
+            break
+        installation = {
+            "record": "found",
+            **{key: state[key] for key, allowed in {
+                "phase": ("installing", "installed"),
+                "dock": ("tahoe", "golden-gate"),
+                "palette": tuple(PALETTES),
+                "effect": EFFECTS,
+                "greeter": (True, False),
+            }.items() if key in state and state[key] in allowed},
+        }
+        break
+
+    wallpapers = {}
+    theme_dirs = tuple((DATA / name).absolute() for name in ("darwin-glass", "coastal-glass"))
+    for label, key in zip(("Desktop (light)", "Desktop (dark)", "Legacy lock screen"), WALLPAPER_URIS):
+        raw = capture("dconf", "read", key)
+        path = local_wallpaper_path(raw)
+        if path is not None:
+            kind = "Darwin Glass" if any(path.is_relative_to(folder) for folder in theme_dirs) else "other"
+            wallpapers[label] = f"{kind} file ({'present' if path.is_file() else 'missing'})"
+        else:
+            wallpapers[label] = "unavailable" if raw is None else "other URI" if raw else "session default"
+
+    extensions = (TAHOE_DOCK, TAHOE_DOCK_SOURCE, GG, SPOTLIGHT, extras.LOCK,
+                  "ubuntu-dock@ubuntu.com", "dash-to-dock@micxgx.gmail.com", "ding@rastersoft.com")
+    print(f"Diagnostics saved to {save_report(report(ROOT, installation, wallpapers, extensions), output)}")
+
+
 def rollback(state, journal=JOURNAL, interrupted=False):
     if state.get("pending_preferences"):
         from darwin_preferences import recover
@@ -1221,6 +1264,8 @@ def main(argv=None):
     install.add_argument("--dry-run", action="store_true",
                          help="show the planned changes without applying them")
     actions.add_parser("doctor", help="check this system for Darwin Glass compatibility")
+    diagnose = actions.add_parser("diagnose", help="save a local troubleshooting report")
+    diagnose.add_argument("--output", type=Path, help="save to a new file at this path")
     actions.add_parser("settings", help="open the graphical appearance settings")
     setup_parser = actions.add_parser("setup", help="choose a preset or restore your desktop")
     setup_parser.add_argument("--terminal", action="store_true", help="open the text setup menu")
@@ -1236,6 +1281,9 @@ def main(argv=None):
     if os.geteuid() == 0:
         parser.error("Run as your desktop user without sudo.")
     try:
+        if args.action == "diagnose":
+            write_diagnostics(args.output)
+            return 0
         if args.action == "settings":
             return open_settings()
         if args.action == "gui" or (args.action == "setup" and not args.terminal and sys.stdin.isatty()):
