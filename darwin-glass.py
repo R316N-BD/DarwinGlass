@@ -295,7 +295,7 @@ def settings(args, theme, icon, wallpaper):
     return values
 
 
-def extension_lists(args, additions):
+def extension_lists(args, additions, reuse=()):
     activate = [GG]
     suspend = list(CONFLICTS)
     if args.spotlight:
@@ -303,7 +303,9 @@ def extension_lists(args, additions):
         suspend.append("search-light@icedman.github.com")
     if args.widgets:
         activate.append(WIDGETS)
-    activate.extend(additions)
+    activate.extend((*additions, *reuse))
+    if args.tray and any(item in extras.TRAY_EXTENSIONS for item in activate):
+        suspend.extend(extras.TRAY_EXTENSIONS)
     suspend = [uuid for uuid in suspend if uuid not in activate]
     active_values, disabled_values = [
         strings(run("gsettings", "get", "org.gnome.shell", key, capture=True).strip())
@@ -337,8 +339,8 @@ def rollback(state, journal=JOURNAL, interrupted=False):
             if current != record["before"]:
                 write_key(key, record["before"])
         elif "members" in record:
-            effective = run("gsettings", "get", "org.gnome.shell",
-                            key.rsplit("/", 1)[1], capture=True).strip()
+            schema = "org.gnome.desktop.app-folders" if key == extras.APP_FOLDER_LIST else "org.gnome.shell"
+            effective = run("gsettings", "get", schema, key.rsplit("/", 1)[1], capture=True).strip()
             items = strings(current or effective)
             for item, originally_present in record["members"].items():
                 if originally_present and item not in items:
@@ -368,13 +370,23 @@ def apply(args):
     match = re.search(r"GNOME Shell\s+(\d+)", run("gnome-shell", "--version", capture=True))
 
     color = "Light" if args.light else "Dark"
-    base_theme = f"WhiteSur-{color}"
-    theme = f"Darwin-Glass-WhiteSur-{color}"
+    base_theme = f"{'Tahoe' if args.app_theme == 'tahoe' else 'WhiteSur'}-{color}"
+    theme = f"Darwin-Glass-{base_theme}"
     icon_base = "Darwin-Glass-WhiteSur"
     icon = f"{icon_base}-{color.lower()}"
     icons = [icon_base, f"{icon_base}-light", f"{icon_base}-dark"]
     extensions = DATA / "gnome-shell/extensions"
     additions = []
+    reuse = []
+    search_dirs = extras.extension_dirs(DATA)
+    if args.tray:
+        existing = extras.compatible_extension(search_dirs, extras.TRAY_EXTENSIONS, match[1])
+        if existing:
+            reuse.append(existing)
+        elif not any((folder / extras.APPINDICATOR).exists() for folder in search_dirs):
+            additions.append(extras.APPINDICATOR)
+        else:
+            print("The installed AppIndicator extension does not declare support for this GNOME version.")
     if args.expanded:
         additions.extend((extras.LOCK, extras.ORBIT))
         if not args.reduced_motion:
@@ -389,7 +401,14 @@ def apply(args):
         else:
             print("Rounded corners declare GNOME 48–50; skipped on this Shell.")
     if args.shell_theme:
-        additions.append(extras.USER_THEME)
+        existing = extras.compatible_extension(search_dirs, (extras.USER_THEME,), match[1])
+        if existing:
+            reuse.append(existing)
+        elif match[1] == "50" and not any((folder / extras.USER_THEME).exists() for folder in search_dirs):
+            additions.append(extras.USER_THEME)
+        else:
+            print("Install the User Themes extension for this GNOME version to enable the optional Shell theme.")
+    use_shell_theme = extras.USER_THEME in (*additions, *reuse)
     dirs = [DATA / "themes" / theme, *(DATA / "icons" / name for name in icons),
             DATA / "darwin-glass", extensions / GG]
     if args.spotlight:
@@ -399,7 +418,7 @@ def apply(args):
     dirs.extend(extensions / uuid for uuid in additions)
     if args.cursor:
         dirs.append(DATA / "icons" / extras.CURSOR_THEME)
-    if args.shell_theme:
+    if use_shell_theme:
         dirs.append(DATA / "themes" / f"Tahoe-{color}")
     for target in dirs:
         if os.path.lexists(target):
@@ -410,6 +429,8 @@ def apply(args):
         planned = {name for name in SOURCES}
         if not args.expanded and not args.wallpapers_extra and not args.spotlight and not additions:
             planned.discard("tahoe")
+        if args.app_theme == "tahoe":
+            planned.discard("whitesur")
         if not args.cursor:
             planned.discard("cursors")
         if not args.fonts:
@@ -433,7 +454,11 @@ def apply(args):
             values[DESKTOP + "interface/cursor-theme"] = extras.CURSOR_THEME
         if args.fonts:
             values.update(extras.FONT_SETTINGS)
-        lists = extension_lists(args, additions)
+        lists = extension_lists(args, additions, reuse)
+        if args.expanded or args.app_grid:
+            grid, folders = extras.app_grid_settings(run, DATA, with_folders=args.app_grid)
+            values.update(grid)
+            lists.update(folders)
         for key, (_, after) in lists.items():
             values[key] = after
         print("\nWould apply settings:")
@@ -448,14 +473,18 @@ def apply(args):
         staging = Path(work)
         staged_icons = staging / "staged-icons"
         staged_icons.mkdir()
-        whitesur = source("whitesur", staging, args.sources)
-        run("tar", "-xJf", whitesur / "release" / f"{base_theme}.tar.xz",
-            "--no-same-owner", "--no-same-permissions", "-C", staging)
         staged_theme = staging / base_theme
+        if args.app_theme == "tahoe":
+            extras.stage_tahoe_gtk3(ROOT, staged_theme, color, theme)
+        else:
+            whitesur = source("whitesur", staging, args.sources)
+            run("tar", "-xJf", whitesur / "release" / f"{base_theme}.tar.xz",
+                "--no-same-owner", "--no-same-permissions", "-C", staging)
+            index = staged_theme / "index.theme"
+            index.write_text(index.read_text().replace(base_theme, theme))
+            shutil.copy2(whitesur / "COPYING", staged_theme / "COPYING")
         if not (staged_theme / "gtk-3.0/gtk.css").is_file():
-            raise RuntimeError("WhiteSur archive is missing the GTK theme.")
-        index = staged_theme / "index.theme"
-        index.write_text(index.read_text().replace(base_theme, theme))
+            raise RuntimeError("The selected GTK theme is missing its GTK3 stylesheet.")
         icon_source = source("icons", staging, args.sources)
         # Quote both upstream path expansions so XDG paths with spaces also work.
         icon_build = staging / "icon-build"
@@ -470,7 +499,6 @@ def apply(args):
         run("bash", script, "-d", staged_icons, "-n", icon_base, cwd=staging)
         for notice in ("COPYING", "AUTHORS"):
             shutil.copy2(icon_source / notice, staged_icons / icon_base / notice)
-        shutil.copy2(whitesur / "COPYING", staged_theme / "COPYING")
         for name in icons:
             if not (staged_icons / name / "index.theme").is_file():
                 raise RuntimeError(f"WhiteSur did not build the expected icon theme {name}.")
@@ -482,6 +510,8 @@ def apply(args):
         if args.expanded:
             extras.expand_dock(staging / GG, ROOT / "appearance", replace_once)
             extras.expand_panel(staging / GG, replace_once)
+        if args.tray:
+            extras.keep_panel_tray(staging / GG, replace_once, expanded=args.expanded)
         for notice in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
             shutil.copy2(golden / notice, staging / GG / notice)
         staged_paths = [staged_theme, *(staged_icons / name for name in icons), assets, staging / GG]
@@ -506,15 +536,6 @@ def apply(args):
             staged_paths.append(staging / WIDGETS)
         for extension_id in additions:
             root = ROOT if extension_id == extras.LOCK else tahoe
-            if extension_id == extras.USER_THEME:
-                # The vendored user-theme declares GNOME 50 only, but its
-                # API surface is unchanged across 48-51; declare the
-                # detected Shell so the strict compatibility check passes.
-                meta_path = tahoe / "extensions" / extension_id / "metadata.json"
-                meta = json.loads(meta_path.read_text())
-                if match[1] not in meta["shell-version"]:
-                    meta["shell-version"] = sorted({*meta["shell-version"], match[1]})
-                    meta_path.write_text(json.dumps(meta, indent=2))
             stage_extension(root / "extensions" / extension_id, staging / extension_id, match[1], extension_id)
             if extension_id == extras.ORBIT:
                 # Darwin Glass manages this actor and its cleanup.
@@ -529,7 +550,7 @@ def apply(args):
         if args.wallpapers_extra:
             for name in extras.WALLPAPER_EXTRAS:
                 shutil.copy2(tahoe / "wallpapers" / name, assets / name)
-        if args.shell_theme:
+        if use_shell_theme:
             shell_theme = f"Tahoe-{color}"
             staged_theme_dir = staging / "staged-shell-theme"
             shutil.copytree(ROOT / "themes" / shell_theme, staged_theme_dir)
@@ -557,7 +578,7 @@ def apply(args):
             values.update(extras.FONT_SETTINGS)
         if extras.ROUNDED in additions:
             values.update(extras.rounded_settings())
-        if args.shell_theme:
+        if use_shell_theme:
             values[SHELL + "extensions/user-theme/name"] = f"Tahoe-{color}"
         if args.expanded:
             extras.copy_gtk(tahoe / "configs/gtk-4.0", assets / "mactahoe-gtk4")
@@ -576,7 +597,11 @@ def apply(args):
             if extras.GLASS_WIDGETS in additions:
                 schema = staging / extras.GLASS_WIDGETS / "schemas" / "org.gnome.shell.extensions.liquidglass-widgets.gschema.xml"
                 values.update(extras.widget_settings(schema, not args.widgets))
-        lists = extension_lists(args, additions)
+        lists = extension_lists(args, additions, reuse)
+        if args.expanded or args.app_grid:
+            grid, folders = extras.app_grid_settings(run, DATA, with_folders=args.app_grid)
+            values.update(grid)
+            lists.update(folders)
         for key, (_, after) in lists.items():
             values[key] = after
         owner = uuid.uuid4().hex
@@ -670,16 +695,20 @@ def setup(journal):
             restore(journal, state)
         return
 
+    preset = choose("Desktop preset", ("full", "expanded", "standard"), "full")
     light = choose("Appearance", ("dark", "light"), "dark") == "light"
     reduced_motion = choose("Motion", ("standard", "reduced"), "standard") == "reduced"
     spotlight = choose("Top-bar search", ("spotlight", "gnome"), "spotlight") == "spotlight"
-    widgets = choose("Desktop widgets", ("none", "clock", "calendar", "both"), "none")
+    widgets = choose("Desktop widgets", ("none", "clock", "calendar", "both"),
+                     "both" if preset == "full" else "none")
     keep_wallpaper = choose("Wallpaper", ("darwin", "keep"), "darwin") == "keep"
-    expanded = choose("Desktop modules", ("standard", "expanded"), "standard") == "expanded"
+    expanded = preset != "standard"
     accent = choose("Accent", tuple(extras.ACCENTS), "ocean") if expanded else "ocean"
     window_buttons = choose("Window buttons", ("left", "right"), "left") if expanded else "left"
-    rounded = choose("Rounded window corners", ("yes", "no"), "yes") == "yes"
-    details = choose("Cursor theme, fonts, wallpapers and Tahoe shell theme", ("yes", "no"), "yes") == "yes"
+    rounded = choose("Rounded window corners", ("yes", "no"),
+                     "yes" if preset == "full" else "no") == "yes"
+    details = choose("Cursor theme, fonts, wallpapers and Tahoe shell theme", ("yes", "no"),
+                     "yes" if preset == "full" else "no") == "yes"
     if choose("Apply these settings?", ("yes", "no"), "yes") == "yes":
         apply(SimpleNamespace(light=light, reduced_motion=reduced_motion, spotlight=spotlight,
                               widgets=None if widgets == "none" else widgets,
@@ -687,7 +716,8 @@ def setup(journal):
                               accent=accent, window_buttons=window_buttons, controls="traffic",
                               firefox_profile=None, rounded_corners=rounded, cursor=details,
                               fonts=details, wallpapers_extra=details, shell_theme=details,
-                              dry_run=False))
+                              app_theme="tahoe" if preset == "full" else "whitesur",
+                              tray=preset == "full", app_grid=preset == "full", dry_run=False))
 
 
 @contextmanager
@@ -744,8 +774,12 @@ def main():
                          help="add the MacOS-26 abstract wallpaper set to the wallpaper folder")
     install.add_argument("--shell-theme", action="store_true",
                          help="apply the bundled Tahoe shell theme (overview, menus, OSD)")
+    install.add_argument("--app-theme", choices=("tahoe", "whitesur"),
+                         help="choose the GTK3 application style")
+    install.add_argument("--tray", action="store_true", help="show app status icons in the Darwin Glass panel")
+    install.add_argument("--app-grid", action="store_true", help="organize a default GNOME app grid")
     install.add_argument("--full", action="store_true",
-                         help="enable everything: spotlight, widgets, expanded, rounded corners, cursor, fonts, wallpapers, shell theme")
+                         help="use the complete Tahoe preset with optional appearance modules")
     install.add_argument("--dry-run", action="store_true",
                          help="show the planned changes without applying them")
     actions.add_parser("doctor", help="check this system for Darwin Glass compatibility")
@@ -763,6 +797,10 @@ def main():
         args.fonts = True
         args.wallpapers_extra = True
         args.shell_theme = True
+        args.tray = True
+        args.app_grid = True
+    if args.action == "install" and args.app_theme is None:
+        args.app_theme = "tahoe" if args.full else "whitesur"
     if os.geteuid() == 0:
         parser.error("Run as your desktop user without sudo.")
     try:

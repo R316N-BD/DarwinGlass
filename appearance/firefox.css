@@ -46,3 +46,21 @@
     outline: 1px solid currentColor;
   }
 }
+
+/* Tie the compact browser controls to the Darwin Glass surface. */
+:root {
+  --darwin-field: light-dark(#f8fcfd, #213944);
+  --darwin-selection: light-dark(#d3e7ed, #304e5b);
+}
+
+#urlbar-background {
+  background-color: var(--darwin-field) !important;
+}
+
+.tabbrowser-tab[selected] .tab-background {
+  background-color: var(--darwin-selection) !important;
+}
+
+#nav-bar toolbarbutton:hover > .toolbarbutton-icon {
+  color: var(--darwin-accent) !important;
+}

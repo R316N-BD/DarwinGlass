@@ -1,9 +1,11 @@
 """Optional desktop appearance modules and reversible user-file changes."""
 
+import ast
 import base64
 import configparser
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -40,6 +42,21 @@ FONT_SETTINGS = {
     DESKTOP + "interface/document-font-name": "Inter 11",
     DESKTOP + "wm/preferences/titlebar-font": "Inter Bold 11",
     DESKTOP + "interface/monospace-font-name": "JetBrains Mono 11",
+}
+APPINDICATOR = "appindicatorsupport@rgcjonas.gmail.com"
+TRAY_EXTENSIONS = ("ubuntu-appindicators@ubuntu.com", APPINDICATOR)
+APP_FOLDER_SCHEMA = "org.gnome.desktop.app-folders"
+APP_FOLDER_LIST = DESKTOP + "app-folders/folder-children"
+APP_GROUPS = {
+    "darwin-glass-utilities": ("Utilities", (
+        "org.gnome.Calculator.desktop", "org.gnome.clocks.desktop",
+        "org.gnome.DiskUtility.desktop", "org.gnome.SystemMonitor.desktop",
+        "org.gnome.font-viewer.desktop", "org.gnome.Snapshot.desktop",
+    )),
+    "darwin-glass-productivity": ("Productivity", (
+        "org.gnome.Calendar.desktop", "org.gnome.TextEditor.desktop",
+        "libreoffice-startcenter.desktop", "obsidian.desktop",
+    )),
 }
 APP_ORDER = (
     "org.gnome.Nautilus.desktop", "firefox.desktop", "firefox_firefox.desktop",
@@ -346,12 +363,6 @@ def desktop_settings(run, data):
                 values[base + "use-transparent-background"] = True
                 values[base + "background-transparency-percent"] = 22
 
-    launchers = [name for name in APP_ORDER
-                 if any((directory / name).is_file() for directory in desktop_dirs(data))]
-    if launchers:
-        positions = ", ".join(f"'{name}': <{{'position': <{index}>}}>"
-                              for index, name in enumerate(launchers))
-        values[SHELL + "app-picker-layout"] = RawVariant("[{" + positions + "}]")
     return values
 
 
@@ -458,3 +469,122 @@ def expand_panel(extension, replace_once):
     padding: 0 3px;
 }
 """)
+
+
+def extension_dirs(data):
+    directories = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    paths = (data, *(Path(path) for path in directories.split(":") if path))
+    return tuple(path / "gnome-shell/extensions" for path in paths)
+
+
+def compatible_extension(directories, candidates, shell):
+    for uuid in candidates:
+        for folder in directories:
+            extension = folder / uuid
+            if not extension.exists():
+                continue
+            try:
+                metadata = json.loads((extension / "metadata.json").read_text())
+            except (OSError, ValueError):
+                break
+            if metadata.get("uuid") == uuid and shell in metadata.get("shell-version", ()):
+                return uuid
+            # A user extension with the same UUID shadows the system copy.
+            break
+    return None
+
+
+def stage_tahoe_gtk3(root, target, color, theme):
+    source = root / "themes" / f"Tahoe-{color}"
+    gtk = source / "gtk-3.0"
+    if not (gtk / "gtk.gresource").is_file():
+        raise RuntimeError("The bundled Tahoe GTK3 theme is missing its compiled resource.")
+    shutil.copytree(gtk, target / "gtk-3.0")
+    (target / "index.theme").write_text(
+        f"[Desktop Entry]\nType=X-GNOME-Metatheme\nName={theme}\n"
+        f"\n[X-GNOME-Metatheme]\nGtkTheme={theme}\n"
+    )
+    shutil.copy2(root / "themes/Tahoe-LICENSE-MIT.txt", target / "COPYING")
+
+
+def keep_panel_tray(extension, replace_once, expanded):
+    path = extension / "modules/topbar.js"
+    order = "wifi, battery, search, keyboard?.container, quickSettings, dateMenu" if expanded else (
+        "wifi, battery, search, quickSettings, dateMenu"
+    )
+    replace_once(path, f"            const rightOrder = [{order}]",
+                 f"""            const tray = Object.entries(panel.statusArea ?? {{}})
+                .filter(([role]) => role.startsWith('appindicator-'))
+                .map(([, indicator]) => indicator?.container);
+            const rightOrder = [...tray, {order}]""")
+
+
+def gsettings_array(raw):
+    value = ast.literal_eval(raw.strip().removeprefix("@as "))
+    if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+        raise ValueError("Expected an array of extension or app names from GNOME.")
+    return value
+
+
+def app_grid_settings(run, data, with_folders=False):
+    # Gnome Shell's default is an empty array. Keep reordered pages and
+    # folders anyone already arranged.
+    layout = run("gsettings", "get", "org.gnome.shell", "app-picker-layout", capture=True).strip()
+    if layout.removeprefix("@aa{sv} ") != "[]":
+        return {}, {}
+
+    directories = desktop_dirs(data)
+    installed = {}
+    for root in directories:
+        if root.is_dir():
+            for path in root.glob("*.desktop"):
+                installed.setdefault(path.name, path)
+    values = {}
+    lists = {}
+    grouped = set()
+    new_folders = []
+    if with_folders:
+        folders = gsettings_array(run("gsettings", "get", APP_FOLDER_SCHEMA,
+                                      "folder-children", capture=True))
+        reserved_categories = set()
+        for identifier in folders:
+            # A malformed or unfamiliar folder name must stay untouched.
+            if not re.fullmatch(r"[A-Za-z0-9_.-]+", identifier):
+                continue
+            schema = APP_FOLDER_SCHEMA + ".folder:" + DESKTOP + f"app-folders/folders/{identifier}/"
+            grouped.update(gsettings_array(run("gsettings", "get", schema, "apps", capture=True)))
+            reserved_categories.update(gsettings_array(run("gsettings", "get", schema,
+                                                            "categories", capture=True)))
+
+        for identifier, (name, members) in APP_GROUPS.items():
+            if identifier in folders or name.casefold() in {item.casefold() for item in folders}:
+                continue
+            apps = []
+            for app in members:
+                if app not in installed or app in grouped:
+                    continue
+                if reserved_categories:
+                    entry = configparser.ConfigParser(interpolation=None, strict=False)
+                    try:
+                        entry.read(installed[app], encoding="utf-8")
+                    except (configparser.Error, UnicodeError):
+                        continue
+                    section = entry["Desktop Entry"] if entry.has_section("Desktop Entry") else {}
+                    if reserved_categories.intersection(section.get("Categories", "").split(";")):
+                        continue
+                apps.append(app)
+            if len(apps) < 2:
+                continue
+            base = DESKTOP + f"app-folders/folders/{identifier}/"
+            values.update({base + "name": name, base + "translate": False, base + "apps": apps})
+            grouped.update(apps)
+            new_folders.append(identifier)
+        if new_folders:
+            lists[APP_FOLDER_LIST] = (folders, folders + new_folders)
+
+    launchers = [item for item in APP_ORDER if item in installed and item not in grouped] + new_folders
+    if launchers:
+        positions = ", ".join(f"'{name}': <{{'position': <{index}>}}>"
+                              for index, name in enumerate(launchers))
+        values[SHELL + "app-picker-layout"] = RawVariant("[{" + positions + "}]")
+    return values, lists

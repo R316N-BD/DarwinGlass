@@ -400,5 +400,51 @@ class AppearanceTests(unittest.TestCase):
         self.assertNotIn("pending_preferences", self.inspect())
 
 
+class TestCompletePreset(unittest.TestCase):
+    def test_uses_the_matching_gtk3_resource_and_license(self):
+        for variant in ("Light", "Dark"):
+            with tempfile.TemporaryDirectory() as temporary:
+                theme = Path(temporary) / "theme"
+                cg.extras.stage_tahoe_gtk3(ROOT, theme, variant, "Darwin-Glass-Tahoe")
+                self.assertTrue((theme / "gtk-3.0" / "gtk.gresource").is_file())
+                self.assertIn("GtkTheme=Darwin-Glass-Tahoe", (theme / "index.theme").read_text())
+                self.assertIn("MIT", (theme / "COPYING").read_text())
+
+    def test_existing_app_grid_is_preserved(self):
+        def run(*args, **kwargs):
+            self.assertIn("app-picker-layout", args)
+            return "[{'org.gnome.Nautilus.desktop': <{'position': <0>}>}]"
+        self.assertEqual(cg.extras.app_grid_settings(run, Path("/unused"), with_folders=True), ({}, {}))
+
+    def test_app_folders_use_installed_app_ids(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temporary:
+            data = Path(temporary)
+            apps = data / "applications"
+            apps.mkdir()
+            for name in ("org.gnome.Calculator.desktop", "org.gnome.clocks.desktop",
+                         "org.gnome.Nautilus.desktop"):
+                (apps / name).write_text("[Desktop Entry]\nName=Test\n")
+            def run(*args, **kwargs):
+                return "@aa{sv} []" if args[-1] == "app-picker-layout" else "@as []"
+            with patch.object(cg.extras, "desktop_dirs", return_value=(apps,)):
+                values, lists = cg.extras.app_grid_settings(run, data, with_folders=True)
+            path = "/org/gnome/desktop/app-folders/folders/darwin-glass-utilities/apps"
+            self.assertEqual(values[path], ["org.gnome.Calculator.desktop", "org.gnome.clocks.desktop"])
+            self.assertEqual(lists[cg.extras.APP_FOLDER_LIST], ([], ["darwin-glass-utilities"]))
+
+    def test_unsupported_user_extension_shadows_system_copy(self):
+        uuid = cg.extras.APPINDICATOR
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for directory, versions in (("user", ["50"]), ("system", ["50", "51"])):
+                extension = root / directory / uuid
+                extension.mkdir(parents=True)
+                (extension / "metadata.json").write_text(json.dumps({"uuid": uuid, "shell-version": versions}))
+            dirs = (root / "user", root / "system")
+            self.assertIsNone(cg.extras.compatible_extension(dirs, (uuid,), "51"))
+            self.assertEqual(cg.extras.compatible_extension(dirs, (uuid,), "50"), uuid)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
