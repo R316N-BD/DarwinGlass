@@ -45,6 +45,15 @@
   color: #d1dfed;
 }
 
+.darwin-widget-action {
+  border-radius: 8px;
+}
+
+.darwin-widget-action:hover,
+.darwin-widget-action:focus {
+  background-color: rgba(235, 245, 255, 0.18);
+}
+
 .darwin-calendar-today {
   min-width: 21px;
   min-height: 20px;

@@ -2,7 +2,7 @@
 
 A macOS-inspired desktop for GNOME with Darwin Glass setup, appearance settings, and rollback. The current design takes cues from macOS 27 Golden Gate and uses MacTahoe for app styling.
 
-Darwin Glass pairs Golden Gate's floating dock and glass panel with WhiteSur icons and a choice of MacTahoe or WhiteSur app styling. The dock shows running apps and includes Downloads and Trash. Full enables the MacTahoe theme, Spotlight actions, and clock and calendar cards.
+Darwin Glass pairs the floating Dash2Dock Lite from MacOS-26-Gnome with the Golden Gate glass panel, WhiteSur icons, and MacTahoe or WhiteSur app styling. The dock shows running apps and includes Show Applications, Downloads, and Trash. Full enables the MacTahoe theme, Spotlight actions, and interactive clock and calendar cards.
 
 ## Desktop previews
 
@@ -32,7 +32,7 @@ python3 darwin-glass.py gui
 1. **Full install** sets up the desktop and uses sudo for missing Ubuntu packages and the supported GDM login theme.
 2. **Desktop only** applies the same desktop preset using your existing packages. This is the default choice and runs without sudo.
 
-Choose an appearance, colors, surface effect, widgets, Spotlight, wallpaper, Flatpak and Qt themes, and the login screen (Full only) before clicking **Install**. Setup opens a terminal for installation progress and sudo prompts. On Ubuntu, the graphical chooser needs `python3-gi` and `gir1.2-gtk-4.0`. Full installs those packages when needed.
+Choose an appearance, colors, surface effect, dock, widgets, Spotlight, wallpaper, Flatpak and Qt themes, and the login screen (Full only) before clicking **Install**. Setup opens a terminal for installation progress and sudo prompts. On Ubuntu, the graphical chooser needs `python3-gi` and `gir1.2-gtk-4.0`. Full installs those packages when needed.
 
 Running `python3 darwin-glass.py` from an interactive GNOME terminal opens the same chooser when GTK is available. Use `python3 darwin-glass.py setup --terminal` for the text menu. For an existing installation, the graphical chooser offers **Open Appearance Settings** and **Restore previous desktop**.
 
@@ -64,6 +64,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--widgets clock`, `--widgets calendar`, `--widgets both`, or `--widgets none` | Select the Darwin Glass desktop cards. Full defaults to both cards. |
 | `--light` | Use the light variant of the selected theme and a pale glass dock. The default is dark. |
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
+| `--dock auto` or `--dock golden-gate` | Automatic uses the Tahoe dock on GNOME 48–50 and falls back to Golden Gate when unavailable. Select Golden Gate to use its dock effects and Darwin Glass dock controls. |
 | `--effect glass`, `tilt`, or `holographic` | Use glass with a soft edge glow, add beveled depth with pointer-responsive tilt, or use iridescent edges that change on hover and focus. Glass is the default. |
 | `--palette iphone`, `ubuntu`, or `cyber` | Choose Tahoe blue, aubergine and orange, or midnight tones and phosphor green. The palette applies to Darwin Glass surfaces, themed apps, the included wallpaper, and the greeter when installed. The default is `iphone`. |
 | `--keep-wallpaper` | Keep the current desktop background and picture mode. The lock screen still uses the selected palette's wallpaper. |
@@ -97,6 +98,8 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 
 Clock and calendar cards get matching static finishes when installed. Expanded and Full carry the finish into GTK4 header bars and the styled Firefox toolbar. To switch effects after installing, restore the current preset and rerun setup or use `python3 darwin-glass.py install --full --effect holographic`.
 
+Choose **Golden Gate** in the dock selector for the dock-specific glow, tilt, or holographic finish. The Tahoe dock uses the selected palette tint and its own magnification and launch effects.
+
 To switch palettes on an existing installation, restore the current preset and rerun setup. For the Cyber palette, use `python3 darwin-glass.py install --full --palette cyber`.
 
 Check a machine before installing (read-only):
@@ -111,7 +114,7 @@ For the complete desktop:
 python3 darwin-glass.py install --full
 ```
 
-Full pairs MacTahoe's GTK3 and GTK4 styling with the Golden Gate dock and Quick Settings, WhiteSur icons, and Darwin Glass Spotlight actions. It fetches prepared theme archives from a pinned MacTahoe revision. It reuses a compatible AppIndicator extension when installed and keeps the app folders and ordering you already configured. The **Darwin Glass Settings** app and **restore** action work with this preset.
+Full pairs MacTahoe's GTK3 and GTK4 styling with the Tahoe dock, Golden Gate Quick Settings, WhiteSur icons, and Darwin Glass Spotlight actions. It fetches prepared theme archives from a pinned MacTahoe revision. It reuses a compatible AppIndicator extension when installed and keeps the app folders and ordering you already configured. The **Darwin Glass Settings** app and **restore** action work with this preset.
 
 The MacTahoe Shell appearance reuses a compatible User Themes extension when available. On Ubuntu, Full installs the distro extension for GNOME 48 or 49 when needed. The installer can also stage User Themes for GNOME 50 or the official 51.0 release for GNOME 51. The lock screen uses the user preset. The [Ubuntu login theme](#ubuntu-login-screen) applies the next time GDM starts.
 
@@ -140,7 +143,7 @@ python3 darwin-glass.py install --expanded --spotlight --widgets both --accent o
 | Firefox | Adds a compact Darwin Glass toolbar, rounded address bar, and light and dark tab styling. If a single default Firefox profile is found, it is selected automatically. Pass `--firefox-profile` for a specific regular, Snap, or Flatpak profile. Firefox shows the change after restart. |
 | GTK4 and libadwaita | Uses upstream MacTahoe with the chosen Darwin Glass accent. The installer adds managed imports to the user's GTK configuration. `--controls standard` switches the GTK4 header buttons to a neutral appearance. |
 | Typography | Applies the open fonts Inter and JetBrains Mono when installed. On Ubuntu the packages are `fonts-inter` and `fonts-jetbrains-mono`. |
-| Dock and app grid | Adds an original Show Applications button to the Golden Gate dock and orders a set of common installed apps first in GNOME’s app grid. |
+| Dock and app grid | The Tahoe dock includes Show Applications. Expanded also adds a launcher to the optional Golden Gate dock and orders common installed apps first in GNOME’s app grid. |
 | Snap and AppImage icons | Applies per-user overrides for detected Obsidian, GitHub Desktop, Wireshark, Liner, and LibreOffice entries that have matching icons. AppImages need an existing desktop entry. |
 | Lock screen | Styles the native GNOME lock-screen clock and surfaces with Darwin Glass colors. GNOME handles unlocking. |
 | Terminal | Sets 78% opacity for the current Ptyxis profile or a GNOME Terminal build that exposes background transparency. Open the terminal once so it has a profile. |
@@ -154,7 +157,7 @@ For example, choose `--accent iris --window-buttons right --controls standard` w
 | Part of the reference bundle | Darwin Glass Full |
 | --- | --- |
 | GTK app themes and window controls | Matching Tahoe light or dark GTK3 and GTK4 styling, adjustable colors and button placement |
-| Spotlight, Launchpad, and dock | Spotlight with panel integration, a Show Applications dock button, and Golden Gate’s running indicators, magnification, and genie-style minimize |
+| Spotlight, Launchpad, and dock | Spotlight with panel integration and a floating bottom dock with Show Applications, magnification, and running indicators |
 | Global menu and tray | Orbit menus, a native input-source indicator, and AppIndicator status icons |
 | Glass, widgets, and terminal | Refraction in the overview and app folders, widget controls, and transparency in supported terminals |
 | Firefox, lock screen, and login | Darwin Glass Firefox styling, a GNOME lock-screen theme, and an optional Ubuntu GDM greeter |
@@ -184,7 +187,8 @@ A non-administrative build test is available with `python3 darwin-greeter.py bui
 
 - **Search** opens Spotlight when installed, or GNOME Overview otherwise. Spotlight also opens with **Ctrl+Space** by default. Change the shortcut in its GNOME Extensions preferences.
 - **Quick Settings** puts Wi-Fi and Bluetooth side by side above aligned volume and brightness sliders. The tinted menu uses GNOME’s controls, including audio output and per-display options when available. The **Sharing** tile opens GNOME Settings → Sharing.
-- **Dock** starts visible along the bottom. Full includes a **Show Applications** button alongside favorites and running apps.
+- **Dock** starts visible along the bottom. Use GNOME Extensions → **Dash2Dock Animated** → Preferences to customize the Tahoe dock.
+- **Desktop widgets** respond to clicks. Click the clock to open GNOME Clocks (or the panel calendar when Clocks is unavailable). Click a date to select it in the panel calendar. The timer and media widgets on GNOME 48–50 use the reference’s controls. The media widget controls a running MPRIS player, such as an app playing music. Ubuntu Desktop Icons is paused while the widgets are installed so the Home icon and desktop window do not cover them. Restore re-enables it if it was previously enabled.
 - **Clock and calendar** display local time and the current month. Each card has its own switch under **GNOME Extensions → Darwin Glass Widgets → Preferences**.
 - **Spotlight actions** open GNOME settings and folders from the launcher. Type `>` for suggestions, then type an action and press **Enter** or click its result. Ordinary typing continues to search with GNOME's usual providers.
 
@@ -203,7 +207,7 @@ sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0
 /usr/bin/python3 darwin-glass.py settings
 ```
 
-Use **Glass opacity** to move the dock and top panel together from clear to tinted. The individual opacity and blur controls let you tune each surface. You can also adjust dock tint, icon size, and launch animation, and toggle each installed widget. The desktop preview updates as you edit.
+With the Golden Gate dock, use **Glass opacity** to move the dock and top panel together from clear to tinted. The individual opacity and blur controls let you tune each surface. You can also adjust Golden Gate's dock tint, icon size, and launch animation, and toggle each installed widget. Use the Dash2Dock Animated extension preferences for the Tahoe dock.
 
 - **Apply** writes the selected GNOME settings while the desktop is running.
 - **Revert** discards the current draft.
@@ -226,7 +230,7 @@ Log out and back in after removing. Removal restores the settings captured at in
 | Component | Source |
 | --- | --- |
 | Dock, panel, preferences, and shell blur | [Golden Gate GNOME](https://github.com/CarmiMbantu/golden-gate-gnome/tree/a3a40adef4248c96531d536d0f4a4415de767c2f) |
-| Refraction, widgets, Orbit menus, and optional launcher | [MacOS-26-Gnome pinned source](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d) and [Spotlight](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d/extensions/spotlight%40nin) |
+| Dash2Dock Lite, refraction, widgets, Orbit menus, and optional launcher | [MacOS-26-Gnome pinned source](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d) and [Spotlight](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d/extensions/spotlight%40nin) |
 | Tahoe GTK3, GTK4, and Shell | [MacTahoe GTK by vinceliuice](https://github.com/vinceliuice/MacTahoe-gtk-theme/tree/1e45e19f510edb8cde18fa84d6cd5319f60b086b) |
 | Qt Widgets | [MacTahoe Kvantum by vinceliuice](https://github.com/vinceliuice/MacTahoe-kde/tree/cbf6a1f71b591d143184855d62f6272ce533e7c3/Kvantum/MacTahoe) |
 | User Themes for GNOME 51 | [GNOME Shell Extensions 51.0](https://github.com/GNOME/gnome-shell-extensions/tree/c981667a97cbd9ef3a743b00803467b843e65c85/extensions/user-theme) |

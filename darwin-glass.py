@@ -17,7 +17,7 @@ import uuid
 
 import darwin_extras as extras
 import darwin_system as system
-from darwin_palette import GNOME_ACCENTS, PALETTES
+from darwin_palette import GNOME_ACCENTS, PALETTES, rgb
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path.home()
@@ -30,15 +30,17 @@ LEGACY_JOURNAL = STATE_HOME / "coastal-glass/installation.json"
 GG = "golden-gate-gnome@artdustudiolinux.dev"
 SPOTLIGHT = "spotlight@nin"
 WIDGETS = "darwin-glass-widgets@r316n-bd.github.io"
+TAHOE_DOCK = "dash2dock-lite@icedman.github.com"
 SHELL = "/org/gnome/shell/"
 DESKTOP = "/org/gnome/desktop/"
+TAHOE_DOCK_SETTINGS = SHELL + "extensions/dash2dock-lite/"
 GG_SETTINGS = SHELL + "extensions/golden-gate-gnome/"
 WIDGET_SETTINGS = SHELL + "extensions/darwin-glass-widgets/"
 EXT_LISTS = ("enabled-extensions", "disabled-extensions")
 CONFLICTS = (
     "ubuntu-dock@ubuntu.com",
     "dash-to-dock@micxgx.gmail.com",
-    "dash2dock-lite@icedman.github.com",
+    TAHOE_DOCK,
     "dash-to-panel@jderose9.github.com",
     "blur-my-shell@aunetx",
     "compiz-alike-magic-lamp-effect@hermes83.github.com",
@@ -295,7 +297,7 @@ def stage_spotlight_effect(extension, effect):
     extras.append_surface_styles(extension, ROOT)
 
 
-def settings(args, theme, icon, wallpaper):
+def settings(args, theme, icon, wallpaper, tahoe_dock=False):
     gentle = args.reduced_motion
     glass_opacity = 0.72 if gentle else 0.45
     values = {
@@ -311,8 +313,11 @@ def settings(args, theme, icon, wallpaper):
         for variant in ("picture-uri", "picture-uri-dark"):
             values[DESKTOP + "background/" + variant] = wallpaper.as_uri()
         values[DESKTOP + "background/picture-options"] = "zoom"
+    modules = ["topbar"] if tahoe_dock else ["topbar", "dock"]
+    if not gentle and not args.expanded:
+        modules.append("shell-blur")
     values.update({GG_SETTINGS + key: value for key, value in {
-        "enabled-modules": ["topbar", "dock"] if gentle or args.expanded else ["topbar", "dock", "shell-blur"],
+        "enabled-modules": modules,
         "topbar-opacity": glass_opacity,
         "topbar-blur-sigma": 0 if gentle else 30,
         "topbar-idle-label": "Desktop",
@@ -338,7 +343,36 @@ def settings(args, theme, icon, wallpaper):
         "animation-profile": "none" if gentle else "dynamic",
         "shell-blur-panel": False,
         "shell-blur-dock": False,
-    }.items()})
+    }.items() if not (tahoe_dock and key.startswith("dock-"))})
+    if tahoe_dock:
+        channels = rgb(extras.ACCENTS[args.accent][2 if args.light else 1])
+        tint = (*(channel / 255 for channel in channels), glass_opacity)
+        values.update({TAHOE_DOCK_SETTINGS + key: value for key, value in {
+            "dock-location": 0,
+            "panel-mode": False,
+            "autohide-dash": False,
+            "autohide-dodge": False,
+            "apps-icon": True,
+            "apps-icon-front": True,
+            "trash-icon": True,
+            "downloads-icon": True,
+            "icon-size": 0.07575757575757576,
+            "border-radius": 5.0,
+            "dock-padding": 1.0,
+            "edge-distance": 0.63636363636363646,
+            "background-color": extras.RawVariant(str(tint)),
+            "border-thickness": 1,
+            "border-color": extras.RawVariant("(1.0, 1.0, 1.0, 0.38)"),
+            "running-indicator-style": 1,
+            "blur-background": not gentle,
+            "animate-icons-unmute": not gentle,
+            "open-app-animation": not gentle,
+            "animation-magnify": 0.4,
+            "animation-rise": 0.4,
+            "animation-spread": 0.4,
+            "lamp-app-animation": not gentle,
+            "customize-topbar": False,
+        }.items()})
     if args.spotlight:
         values[SHELL + "extensions/spotlight/theme-preference"] = "default"
     if args.widgets:
@@ -355,6 +389,8 @@ def extension_lists(args, additions, reuse=()):
         suspend.append("search-light@icedman.github.com")
     if args.widgets:
         activate.append(WIDGETS)
+    if args.widgets or extras.GLASS_WIDGETS in additions:
+        suspend.append("ding@rastersoft.com")
     activate.extend((*additions, *reuse))
     if args.tray and any(item in extras.TRAY_EXTENSIONS for item in activate):
         suspend.extend(extras.TRAY_EXTENSIONS)
@@ -554,6 +590,17 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
     additions = [extras.LOCK]
     reuse = []
     search_dirs = extras.extension_dirs(DATA)
+    tahoe_dock = False
+    if args.dock != "golden-gate" and shell_version in {"48", "49", "50"}:
+        existing = extras.compatible_extension(search_dirs, (TAHOE_DOCK,), shell_version)
+        if existing:
+            reuse.append(existing)
+            tahoe_dock = True
+        elif not any(os.path.lexists(folder / TAHOE_DOCK) for folder in search_dirs):
+            additions.append(TAHOE_DOCK)
+            tahoe_dock = True
+    if args.dock != "golden-gate" and not tahoe_dock:
+        print("Using the Golden Gate dock because the Tahoe dock is unavailable for this GNOME session.")
     if args.tray:
         existing = extras.compatible_extension(search_dirs, extras.TRAY_EXTENSIONS, shell_version)
         if existing:
@@ -647,7 +694,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             print(f"  {target}")
         if args.fonts:
             print(f"  {DATA}/fonts/ (Inter + JetBrains Mono, user-space)")
-        values = settings(args, theme, icon, wallpaper)
+        values = settings(args, theme, icon, wallpaper, tahoe_dock)
         if args.expanded:
             print("\nExpanded modules configure GTK4, Firefox, the lock screen, icon overrides, blur and widgets during staging.")
         if extras.ROUNDED in additions:
@@ -819,7 +866,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             if profile:
                 firefox = extras.prepare_firefox(files, profile, ROOT / "appearance", args.effect, palette)
 
-        values = settings(args, theme, icon, wallpaper)
+        values = settings(args, theme, icon, wallpaper, tahoe_dock)
         if args.cursor:
             values[DESKTOP + "interface/cursor-theme"] = extras.CURSOR_THEME
         if args.fonts:
@@ -844,7 +891,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 values.update(extras.blur_settings(tahoe / "configs/extensions.dconf"))
             if extras.GLASS_WIDGETS in additions:
                 schema = staging / extras.GLASS_WIDGETS / "schemas" / "org.gnome.shell.extensions.liquidglass-widgets.gschema.xml"
-                values.update(extras.widget_settings(schema, not args.widgets))
+                values.update(extras.widget_settings(schema))
         lists = extension_lists(args, additions, reuse)
         if args.expanded or args.app_grid:
             grid, folders = extras.app_grid_settings(run, DATA, with_folders=args.app_grid)
@@ -1047,6 +1094,8 @@ def main(argv=None):
     install = actions.add_parser("install", help="install the theme in the current user account")
     install.add_argument("--light", action="store_true", help="apply the light app theme and dock variants")
     install.add_argument("--reduced-motion", action="store_true", help="reduce blur and dock animation")
+    install.add_argument("--dock", choices=("auto", "golden-gate"), default="auto",
+                         help="use the compatible Tahoe dock or select the original Golden Gate dock")
     install.add_argument("--effect", choices=EFFECTS, default="glass",
                          help="choose Glass, pointer-responsive 3D Tilt, or Holographic surfaces")
     install.add_argument("--palette", choices=tuple(PALETTES), default="iphone",
