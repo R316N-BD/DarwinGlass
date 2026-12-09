@@ -17,6 +17,7 @@ import uuid
 
 import darwin_extras as extras
 import darwin_system as system
+from darwin_palette import GNOME_ACCENTS, PALETTES
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path.home()
@@ -300,6 +301,7 @@ def settings(args, theme, icon, wallpaper):
         DESKTOP + "interface/gtk-theme": theme,
         DESKTOP + "interface/icon-theme": icon,
         DESKTOP + "interface/color-scheme": "prefer-light" if args.light else "prefer-dark",
+        DESKTOP + "interface/accent-color": GNOME_ACCENTS[args.accent],
         DESKTOP + "wm/preferences/button-layout": (
             "close,minimize,maximize:" if args.window_buttons == "left" else ":minimize,maximize,close"
         ),
@@ -473,6 +475,8 @@ def apply(args):
             return
 
     color = "Light" if args.light else "Dark"
+    palette = PALETTES[args.palette]
+    accent = extras.ACCENTS[args.accent][0]
     base_theme = f"{'Tahoe' if args.app_theme == 'tahoe' else 'WhiteSur'}-{color}"
     theme = f"Darwin-Glass-{base_theme}"
     icon_base = "Darwin-Glass-WhiteSur"
@@ -547,6 +551,7 @@ def apply(args):
     if args.dry_run:
         print("Darwin Glass dry run — no changes will be made.\n")
         print(f"Surface effect: {args.effect}")
+        print(f"Color palette: {args.palette}")
         planned = {name for name in SOURCES}
         if not (args.wallpapers_extra or args.spotlight or tahoe_extensions):
             planned.discard("tahoe")
@@ -622,6 +627,7 @@ def apply(args):
             shutil.copy2(whitesur / "COPYING", staged_theme / "COPYING")
         if not (staged_theme / "gtk-3.0/gtk.css").is_file():
             raise RuntimeError("The selected GTK theme is missing its GTK3 stylesheet.")
+        extras.apply_gtk_palette(staged_theme / "gtk-3.0", palette, args.light, accent, "gtk-3.0")
         icon_source = source("icons", staging, args.sources)
         # Quote both upstream path expansions so XDG paths with spaces also work.
         icon_build = staging / "icon-build"
@@ -641,10 +647,13 @@ def apply(args):
                 raise RuntimeError(f"WhiteSur did not build the expected icon theme {name}.")
         assets = staging / "wallpaper"
         shutil.copytree(ROOT / "assets", assets)
+        if args.palette == "ubuntu":
+            shutil.copy2(assets / "darwin-glass-ubuntu.svg", assets / "darwin-glass.svg")
         golden = source("golden-gate", staging, args.sources)
         stage_extension(golden / "core/extension", staging / GG, match[1], GG)
         integrate_panel(staging / GG)
         extras.stage_surface_effect(staging / GG, ROOT, args.effect, args.reduced_motion, replace_once)
+        extras.stage_panel_palette(staging / GG, palette, replace_once)
         if args.expanded:
             extras.expand_dock(staging / GG, ROOT / "appearance", replace_once)
             extras.expand_panel(staging / GG, replace_once)
@@ -667,6 +676,7 @@ def apply(args):
             stage_extension(tahoe / "extensions" / SPOTLIGHT, staging / SPOTLIGHT, match[1], SPOTLIGHT)
             integrate_spotlight(staging / SPOTLIGHT / "extension.js")
             stage_spotlight_effect(staging / SPOTLIGHT, args.effect)
+            extras.stage_shell_palette(staging / SPOTLIGHT, palette, "spotlight")
             staged_paths.append(staging / SPOTLIGHT)
         if args.widgets:
             stage_extension(ROOT / "extensions" / WIDGETS, staging / WIDGETS, match[1], WIDGETS)
@@ -674,6 +684,7 @@ def apply(args):
                 replace_once(staging / WIDGETS / "extension.js", "style_class: 'darwin-glass-widgets',",
                              f"style_class: 'darwin-glass-widgets darwin-effect-{args.effect}',")
                 extras.append_surface_styles(staging / WIDGETS, ROOT)
+            extras.stage_shell_palette(staging / WIDGETS, palette, "widgets")
             staged_paths.append(staging / WIDGETS)
         for extension_id in additions:
             if extension_id == extras.USER_THEME and build_user_themes_51:
@@ -684,6 +695,8 @@ def apply(args):
                 root = ROOT if extension_id == extras.LOCK else tahoe
                 extension_source = root / "extensions" / extension_id
             stage_extension(extension_source, staging / extension_id, match[1], extension_id)
+            if extension_id == extras.LOCK:
+                extras.stage_shell_palette(staging / extension_id, palette, "lock")
             if extension_id == extras.ORBIT:
                 # Darwin Glass manages this actor and its cleanup.
                 replace_once(staging / extension_id / "extension.js", "        _applyMacKeyboardIcon();\n", "")
@@ -719,6 +732,7 @@ def apply(args):
             staged_qt = staging / "staged-kvantum"
             shutil.copytree(qt_source / "Kvantum/MacTahoe", staged_qt)
             shutil.copy2(qt_source / "LICENSE", staged_qt / "LICENSE")
+            extras.apply_qt_palette(staged_qt, palette)
             staged_paths.append(staged_qt)
             extras.prepare_qt_theme(files, CONFIG, args.light)
         if args.fonts:
@@ -734,7 +748,7 @@ def apply(args):
         if args.expanded or args.firefox_profile:
             profile = extras.firefox_profile(HOME, args.firefox_profile)
             if profile:
-                firefox = extras.prepare_firefox(files, profile, ROOT / "appearance", args.effect)
+                firefox = extras.prepare_firefox(files, profile, ROOT / "appearance", args.effect, palette)
 
         values = settings(args, theme, icon, DATA / "darwin-glass/darwin-glass.svg")
         if args.cursor:
@@ -746,7 +760,7 @@ def apply(args):
         if use_shell_theme:
             values[SHELL + "extensions/user-theme/name"] = f"Tahoe-{color}"
         if args.expanded:
-            extras.copy_gtk(releases, assets / "mactahoe-gtk4", license_file)
+            extras.copy_gtk(releases, assets / "mactahoe-gtk4", license_file, palette, accent)
             liner = tahoe / "icons/MacOS-Like-Dark/apps/scalable/Liner.svg"
             if liner.is_file():
                 shutil.copy2(liner, staged_icons / icon_base / "apps/scalable/Liner.svg")
@@ -770,7 +784,8 @@ def apply(args):
         for key, (_, after) in lists.items():
             values[key] = after
         owner = uuid.uuid4().hex
-        state = {"phase": "installing", "owner": owner, "effect": args.effect, "paths": [], "keys": {}, "files": [],
+        state = {"phase": "installing", "owner": owner, "effect": args.effect, "palette": args.palette,
+                 "paths": [], "keys": {}, "files": [],
                  "firefox": firefox}
         save(state)
         try:
@@ -811,7 +826,7 @@ def apply(args):
             if install_greeter:
                 state["greeter"] = True
                 save(state)
-                system.change_greeter("install", owner)
+                system.change_greeter("install", owner, palette=args.palette)
             state["phase"] = "installed"
             save(state)
         except (Exception, KeyboardInterrupt):
@@ -843,6 +858,7 @@ def choose(prompt, choices, default):
 def show_status(state):
     print(f"Darwin Glass state: {state['phase']}")
     print(f"Surface effect: {state.get('effect', 'glass')}")
+    print(f"Color palette: {state.get('palette', 'previous preset')}")
     for path in state["paths"]:
         print(f"  {path}")
 
@@ -880,6 +896,8 @@ def setup(journal, install_parser):
         options.append("--light")
     print("  Glass adds a soft edge glow. 3D Tilt adds pointer-responsive depth. Holographic adds shifting color.")
     options.extend(("--effect", choose("Effects", EFFECTS, "glass")))
+    print("  iPhone uses cool neutrals and blue. Ubuntu uses aubergine and orange.")
+    options.extend(("--palette", choose("Colors", tuple(PALETTES), "iphone")))
     apply(install_options(install_parser.parse_args(options)))
 
 
@@ -901,8 +919,11 @@ def open_settings():
         raise RuntimeError("Open settings from a terminal in your logged-in GNOME session.")
     from darwin_preferences import Preferences
     from darwin_settings import launch
+    wallpaper = DATA / "darwin-glass/darwin-glass.svg"
+    if not wallpaper.is_file():
+        wallpaper = ROOT / "assets/darwin-glass.svg"
     return launch(Preferences(locked_journal, read_key, write_key, save, variant),
-                  ROOT / "assets/darwin-glass.svg")
+                  wallpaper)
 
 
 def install_options(args):
@@ -919,6 +940,8 @@ def install_options(args):
         args.app_grid = True
     if args.app_theme is None:
         args.app_theme = "tahoe" if args.full else "whitesur"
+    if args.accent is None:
+        args.accent = args.palette
     if args.flatpak_gtk is None:
         args.flatpak_gtk = args.full
     if args.qt_theme is None:
@@ -936,14 +959,16 @@ def main(argv=None):
     install.add_argument("--reduced-motion", action="store_true", help="reduce blur and dock animation")
     install.add_argument("--effect", choices=EFFECTS, default="glass",
                          help="choose Glass, pointer-responsive 3D Tilt, or Holographic surfaces")
+    install.add_argument("--palette", choices=tuple(PALETTES), default="iphone",
+                         help="choose iPhone-inspired or Ubuntu colors")
     install.add_argument("--keep-wallpaper", action="store_true", help="keep the current desktop wallpaper")
     install.add_argument("--spotlight", action="store_true", help="use Tahoe's Spotlight instead of overview search")
     install.add_argument("--widgets", choices=("clock", "calendar", "both"),
                          help="add optional desktop widgets with independent toggles")
     install.add_argument("--expanded", action="store_true",
                          help="add GTK4, browser, launcher, menu, lock screen, and desktop extras")
-    install.add_argument("--accent", choices=tuple(extras.ACCENTS), default="ocean",
-                         help="choose the dock tint and expanded GTK4 accent")
+    install.add_argument("--accent", choices=tuple(extras.ACCENTS),
+                         help="override the chosen palette's dock tint and GTK accent")
     install.add_argument("--window-buttons", choices=("left", "right"), default="left",
                          help="choose which side the window buttons appear on")
     install.add_argument("--controls", choices=("traffic", "standard"), default="traffic",

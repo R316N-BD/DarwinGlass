@@ -195,6 +195,8 @@ class TestVisualCompleteness(unittest.TestCase):
             self.assertEqual(cg.main(["install", "--full", "--dry-run"]), 0)
         args = apply.call_args.args[0]
         self.assertEqual(args.effect, "glass")
+        self.assertEqual(args.palette, "iphone")
+        self.assertEqual(args.accent, "iphone")
         for field in ("spotlight", "widgets", "expanded", "rounded_corners",
                       "cursor", "fonts", "wallpapers_extra", "shell_theme",
                       "flatpak_gtk", "qt_theme", "system", "greeter"):
@@ -203,19 +205,22 @@ class TestVisualCompleteness(unittest.TestCase):
     def test_startup_menu_uses_full_preset_with_system_option_explicit(self):
         with tempfile.TemporaryDirectory() as directory:
             journal = Path(directory) / "installation.json"
-            for argv, choice, changes_system, effect in (
-                ([], "1", True, "tilt"), (["setup"], "", False, "holographic")
+            for argv, choice, changes_system, effect, color, palette in (
+                ([], "1", True, "tilt", "", "iphone"),
+                (["setup"], "", False, "holographic", "ubuntu", "ubuntu"),
             ):
                 with self.subTest(choice=choice), \
                      mock.patch.object(cg, "locked_journal", return_value=contextlib.nullcontext(journal)), \
                      mock.patch.object(cg, "apply") as apply, \
-                     mock.patch("builtins.input", side_effect=[choice, "light", effect]), \
+                     mock.patch("builtins.input", side_effect=[choice, "light", effect, color]), \
                      contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(cg.main(argv), 0)
                     args = apply.call_args.args[0]
                     self.assertEqual(args.system, changes_system)
                     self.assertEqual(args.app_theme, "tahoe")
                     self.assertEqual(args.effect, effect)
+                    self.assertEqual(args.palette, palette)
+                    self.assertEqual(args.accent, palette)
                     self.assertTrue(args.light)
                     self.assertIn("1. Full install", output.getvalue())
                     self.assertIn("2. Desktop only", output.getvalue())
@@ -421,6 +426,27 @@ class AppearanceTests(unittest.TestCase):
 
 
 class TestCompletePreset(unittest.TestCase):
+    def test_palette_preserves_an_explicit_accent_override(self):
+        with mock.patch.object(cg, "apply") as apply:
+            self.assertEqual(cg.main(["install", "--full", "--palette", "ubuntu",
+                                      "--accent", "rose", "--dry-run"]), 0)
+        args = apply.call_args.args[0]
+        self.assertEqual(args.palette, "ubuntu")
+        self.assertEqual(args.accent, "rose")
+
+    def test_native_and_flatpak_palette_roles_keep_both_color_variants(self):
+        with tempfile.TemporaryDirectory() as directory:
+            theme = Path(directory)
+            light, dark = theme / "gtk.css", theme / "gtk-dark.css"
+            light.write_text("/* original light */\n")
+            dark.write_text("/* original dark */\n")
+            palette = cg.PALETTES["ubuntu"]
+            cg.extras.apply_gtk_palette(theme, palette, True, palette.accent, "gtk-4.0")
+            self.assertTrue(light.read_text().startswith("/* original light */"))
+            self.assertTrue(dark.read_text().startswith("/* original dark */"))
+            self.assertIn(f"--window-bg-color: {palette.light}", light.read_text())
+            self.assertIn(f"--window-bg-color: {palette.dark}", dark.read_text())
+
     def test_gtk_effect_layers_on_top_of_base_styles(self):
         appearance = ROOT / "appearance"
         base = cg.extras.gtk_style(appearance, "ocean", "traffic")
