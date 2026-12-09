@@ -213,10 +213,17 @@ def require_closed_firefox(profile):
             raise RuntimeError("Close Firefox before applying or removing its theme.") from error
 
 
-def prepare_firefox(changes, profile, appearance):
+def effect_stylesheet(appearance, effect, surface):
+    if effect == "glass":
+        return ""
+    return "\n" + (appearance / f"{effect}-{surface}.css").read_text()
+
+
+def prepare_firefox(changes, profile, appearance, effect="glass"):
     require_closed_firefox(profile)
     chrome = profile / "chrome"
-    owned_file(changes, chrome / "darwin-glass.css", (appearance / "firefox.css").read_bytes())
+    styles = (appearance / "firefox.css").read_text() + effect_stylesheet(appearance, effect, "firefox")
+    owned_file(changes, chrome / "darwin-glass.css", styles.encode())
     target = chrome / "userChrome.css"
     old, mode = capture_file(target)
     content = old or b""
@@ -252,12 +259,13 @@ def restore_firefox_preference(record):
     atomic_write(path, FIREFOX_PREF_LINE.sub(replacement, contents, count=1), mode)
 
 
-def gtk_style(appearance, accent, buttons):
+def gtk_style(appearance, accent, buttons, effect="glass"):
     accent_css = ACCENTS[accent][0]
     title_css = (appearance / f"{'traffic-lights' if buttons == 'traffic' else 'standard-controls'}.css").read_text()
-    return ((appearance / "gtk4.css").read_text().replace("@DARWIN_ACCENT@", accent_css)
-            .replace("@DARWIN_ON_ACCENT@", "#ffffff")
-            .replace("@DARWIN_BUTTONS@", title_css)).encode()
+    stylesheet = ((appearance / "gtk4.css").read_text().replace("@DARWIN_ACCENT@", accent_css)
+                  .replace("@DARWIN_ON_ACCENT@", "#ffffff")
+                  .replace("@DARWIN_BUTTONS@", title_css))
+    return (stylesheet + effect_stylesheet(appearance, effect, "gtk4")).encode()
 
 
 def copy_gtk(releases, target, license_file):
@@ -279,7 +287,7 @@ def prepend_gtk_theme(changes, target, *stylesheets):
 
 def prepare_gtk(changes, config, appearance, installed, args):
     gtk = config / "gtk-4.0"
-    owned_file(changes, gtk / "darwin-glass.css", gtk_style(appearance, args.accent, args.controls))
+    owned_file(changes, gtk / "darwin-glass.css", gtk_style(appearance, args.accent, args.controls, args.effect))
     selected = "Light" if args.light else "Dark"
     for name, color in (("gtk.css", selected), ("gtk-dark.css", "Dark")):
         prepend_gtk_theme(changes, gtk / name, (installed / color / "gtk.css").as_uri(),
@@ -326,7 +334,7 @@ def stage_flatpak_gtk(staged, releases, appearance, license_file, args):
             if not (source / "gtk.css").is_file():
                 raise RuntimeError(f"MacTahoe {color} is missing its {toolkit} stylesheet.")
             shutil.copytree(source, staged / toolkit / color, symlinks=True)
-    (staged / "darwin-glass.css").write_bytes(gtk_style(appearance, args.accent, args.controls))
+    (staged / "darwin-glass.css").write_bytes(gtk_style(appearance, args.accent, args.controls, args.effect))
     shutil.copy2(license_file, staged / "COPYING")
 
 
@@ -585,6 +593,50 @@ import {mountSlider} from './darwin-quick-settings.js';""")
     shutil.copy2(root / "integrations/quick-settings.js", path.with_name("darwin-quick-settings.js"))
     with (extension / "stylesheet.css").open("a") as stream:
         stream.write("\n" + (root / "appearance/quick-settings.css").read_text())
+
+
+def append_surface_styles(extension, root):
+    with (extension / "stylesheet.css").open("a") as stream:
+        stream.write("\n" + (root / "appearance/surface-effects.css").read_text())
+
+
+def stage_surface_effect(extension, root, effect, reduced_motion, replace_once):
+    topbar = extension / "modules/topbar.js"
+    dock = extension / "modules/dock.js"
+    shutil.copy2(root / "integrations/surface-effects.js", dock.with_name("darwin-surface-effects.js"))
+    append_surface_styles(extension, root)
+    replace_once(topbar, "style_class: 'gg-cc-root darwin-quick-settings',",
+                 f"style_class: 'gg-cc-root darwin-quick-settings darwin-effect-{effect}',")
+    replace_once(dock, "style_class: 'gg-dock',",
+                 f"style_class: 'gg-dock darwin-effect-{effect}',")
+    replace_once(dock, "import {GGMinimizeEffects} from '../lib/minimizeEffects.js';",
+                 """import {GGMinimizeEffects} from '../lib/minimizeEffects.js';
+import {dockFinish} from './darwin-surface-effects.js';""")
+    replace_once(dock, """                `padding: ${paddingY}px ${paddingX}px;`
+            );
+            return;""", f"""                `padding: ${{paddingY}}px ${{paddingX}}px;` +
+                dockFinish('{effect}', [r, g, b], a)
+            );
+            return;""")
+    if effect == "tilt" and not reduced_motion:
+        replace_once(topbar, "import {mountSlider} from './darwin-quick-settings.js';",
+                     """import {mountSlider} from './darwin-quick-settings.js';
+import {attachTilt} from './darwin-surface-effects.js';""")
+        replace_once(topbar, """        button.set_child(box);
+        if (onClick)""", """        button.set_child(box);
+        attachTilt(button, box);
+        if (onClick)""")
+        replace_once(dock, "import {dockFinish} from './darwin-surface-effects.js';",
+                     "import {attachTilt, dockFinish} from './darwin-surface-effects.js';")
+        replace_once(dock, "        btn.set_child(wrapper);\n\n        btn.set_pivot_point(0.5, 1.0);",
+                     """        btn.set_child(wrapper);
+        attachTilt(btn, icon);
+
+        btn.set_pivot_point(0.5, 1.0);""")
+        replace_once(dock, "        btn.set_child(inner);\n        btn.set_pivot_point(0.5, 1.0);",
+                     """        btn.set_child(inner);
+        attachTilt(btn, icon);
+        btn.set_pivot_point(0.5, 1.0);""")
 
 
 def expand_panel(extension, replace_once):

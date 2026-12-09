@@ -1,0 +1,58 @@
+.darwin-quick-settings.darwin-effect-tilt,
+.spotlight-container.darwin-effect-tilt,
+.darwin-glass-widgets.darwin-effect-tilt .darwin-widget-card {
+  border-top-color: rgba(255, 240, 231, 0.66);
+  border-bottom-color: rgba(12, 9, 22, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 236, 0.28), 0 12px 28px rgba(11, 8, 17, 0.55);
+}
+
+.darwin-effect-tilt .gg-cc-pill,
+.darwin-effect-tilt .gg-cc-media-tile {
+  border-top-color: rgba(255, 240, 231, 0.48) !important;
+  border-bottom-color: rgba(12, 9, 22, 0.64) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 244, 236, 0.20), 0 4px 9px rgba(12, 9, 22, 0.48) !important;
+}
+
+.darwin-effect-tilt .gg-cc-pill:hover,
+.darwin-effect-tilt .gg-cc-pill:focus {
+  border-top-color: rgba(255, 239, 224, 0.88) !important;
+}
+
+.darwin-quick-settings.darwin-effect-holographic,
+.spotlight-container.darwin-effect-holographic,
+.darwin-glass-widgets.darwin-effect-holographic .darwin-widget-card {
+  border-top-color: rgba(230, 184, 248, 0.8);
+  border-left-color: rgba(249, 189, 139, 0.7);
+  border-right-color: rgba(142, 225, 212, 0.68);
+  border-bottom-color: rgba(163, 179, 247, 0.52);
+  box-shadow: inset 0 1px 0 rgba(236, 198, 249, 0.30);
+}
+
+.darwin-quick-settings.darwin-effect-holographic,
+.darwin-glass-widgets.darwin-effect-holographic .darwin-widget-card {
+  background-gradient-direction: horizontal;
+  background-gradient-start: rgba(51, 33, 67, 0.96);
+  background-gradient-end: rgba(23, 49, 54, 0.96);
+}
+
+.darwin-effect-holographic .gg-cc-pill,
+.darwin-effect-holographic .gg-cc-media-tile,
+.spotlight-container.darwin-effect-holographic .grid-search-result {
+  background-gradient-direction: horizontal;
+  background-gradient-start: rgba(177, 122, 203, 0.20);
+  background-gradient-end: rgba(90, 182, 171, 0.15);
+}
+
+.darwin-effect-holographic .gg-cc-pill:hover,
+.darwin-effect-holographic .gg-cc-pill:focus,
+.spotlight-container.darwin-effect-holographic .grid-search-result:hover,
+.spotlight-container.darwin-effect-holographic .grid-search-result:focus {
+  background-gradient-start: rgba(238, 169, 123, 0.32);
+  background-gradient-end: rgba(173, 141, 236, 0.30);
+  border-top-color: rgba(255, 222, 192, 0.85) !important;
+}
+
+.gg-dock.darwin-effect-holographic .gg-dock-item:hover .gg-dock-icon,
+.gg-dock.darwin-effect-holographic .gg-dock-item:focus .gg-dock-icon {
+  icon-shadow: 0 0 7px rgba(222, 188, 253, 0.65);
+}
