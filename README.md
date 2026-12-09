@@ -64,7 +64,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--widgets clock`, `--widgets calendar`, `--widgets both`, or `--widgets none` | Select the Darwin Glass desktop cards. Full defaults to both cards. |
 | `--light` | Use the light variant of the selected theme and a pale glass dock. The default is dark. |
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
-| `--dock auto` or `--dock golden-gate` | Automatic uses the Tahoe dock on GNOME 48–50 and falls back to Golden Gate when unavailable. Select Golden Gate to use its dock effects and Darwin Glass dock controls. |
+| `--dock auto` or `--dock golden-gate` | Automatic uses the Tahoe dock on GNOME 48–50 and switches to Golden Gate if the Tahoe dock fails to render. On GNOME 51 it installs Golden Gate. |
 | `--effect glass`, `tilt`, or `holographic` | Use glass with a soft edge glow, add beveled depth with pointer-responsive tilt, or use iridescent edges that change on hover and focus. Glass is the default. |
 | `--palette iphone`, `ubuntu`, or `cyber` | Choose Tahoe blue, aubergine and orange, or midnight tones and phosphor green. The palette applies to Darwin Glass surfaces, themed apps, the included wallpaper, and the greeter when installed. The default is `iphone`. |
 | `--keep-wallpaper` | Keep the current desktop background and picture mode. The lock screen still uses the selected palette's wallpaper. |
@@ -98,7 +98,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 
 Clock and calendar cards get matching static finishes when installed. Expanded and Full carry the finish into GTK4 header bars and the styled Firefox toolbar. To switch effects after installing, restore the current preset and rerun setup or use `python3 darwin-glass.py install --full --effect holographic`.
 
-Choose **Golden Gate** in the dock selector for the dock-specific glow, tilt, or holographic finish. The Tahoe dock uses the selected palette tint and its own magnification and launch effects.
+The default **Tahoe** dock supports all three finishes while retaining Dash2Dock Lite’s magnification and launch effects. Glass adds a colored rim and soft glow. 3D Tilt adds beveled shading plus pointer-driven icon tilt. Holographic shifts its colors as you move between icons. Reduced motion and GNOME’s animation setting keep the pointer-driven finishes still.
 
 To switch palettes on an existing installation, restore the current preset and rerun setup. For the Cyber palette, use `python3 darwin-glass.py install --full --palette cyber`.
 
@@ -187,7 +187,7 @@ A non-administrative build test is available with `python3 darwin-greeter.py bui
 
 - **Search** opens Spotlight when installed, or GNOME Overview otherwise. Spotlight also opens with **Ctrl+Space** by default. Change the shortcut in its GNOME Extensions preferences.
 - **Quick Settings** puts Wi-Fi and Bluetooth side by side above aligned volume and brightness sliders. The tinted menu uses GNOME’s controls, including audio output and per-display options when available. The **Sharing** tile opens GNOME Settings → Sharing.
-- **Dock** starts visible along the bottom. Use GNOME Extensions → **Dash2Dock Animated** → Preferences to customize the Tahoe dock.
+- **Dock** starts visible along the bottom. Use GNOME Extensions → **Darwin Glass Tahoe Dock** → Preferences to customize it. If the Tahoe dock fails to initialize or stops rendering on the desktop, Darwin Glass hides its remaining actors and starts the Golden Gate dock for that session.
 - **Desktop widgets** respond to clicks. Click the clock to open GNOME Clocks (or the panel calendar when Clocks is unavailable). Click a date to select it in the panel calendar. The timer and media widgets on GNOME 48–50 use the reference’s controls. The media widget controls a running MPRIS player, such as an app playing music. Ubuntu Desktop Icons is paused while the widgets are installed so the Home icon and desktop window do not cover them. Restore re-enables it if it was previously enabled.
 - **Clock and calendar** display local time and the current month. Each card has its own switch under **GNOME Extensions → Darwin Glass Widgets → Preferences**.
 - **Spotlight actions** open GNOME settings and folders from the launcher. Type `>` for suggestions, then type an action and press **Enter** or click its result. Ordinary typing continues to search with GNOME's usual providers.
@@ -207,7 +207,7 @@ sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0
 /usr/bin/python3 darwin-glass.py settings
 ```
 
-With the Golden Gate dock, use **Glass opacity** to move the dock and top panel together from clear to tinted. The individual opacity and blur controls let you tune each surface. You can also adjust Golden Gate's dock tint, icon size, and launch animation, and toggle each installed widget. Use the Dash2Dock Animated extension preferences for the Tahoe dock.
+With the Golden Gate dock, use **Glass opacity** to move the dock and top panel together from clear to tinted. The individual opacity and blur controls let you tune each surface. You can also adjust Golden Gate's dock tint, icon size, and launch animation, and toggle each installed widget. Use the **Darwin Glass Tahoe Dock** extension preferences for the Tahoe dock.
 
 - **Apply** writes the selected GNOME settings while the desktop is running.
 - **Revert** discards the current draft.

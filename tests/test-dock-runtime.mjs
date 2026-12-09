@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+
+function load(file, exports, globals = {}) {
+    const source = readFileSync(new URL('../integrations/' + file, import.meta.url), 'utf8')
+        .replace(/^import .*;$/gm, '').replace(/^export /gm, '');
+    return new Function(...Object.keys(globals), source + '\nreturn {' + exports + '};')(
+        ...Object.values(globals));
+}
+
+function watchdogFixture() {
+    const monitor = {inFullscreen: false};
+    let ready = false;
+    const calls = {suspend: 0, fallback: 0, removed: 0};
+    const dock = {
+        darwinDockReady: () => ready,
+        darwinSuspendDock: () => calls.suspend++,
+    };
+    const extension = {state: 1, stateObj: dock};
+    const Main = {
+        layoutManager: {primaryMonitor: monitor},
+        sessionMode: {isLocked: false},
+        overview: {visible: false},
+        extensionManager: {lookup: () => extension},
+    };
+    const ExtensionState = {ERROR: 3, OUT_OF_DATE: 4};
+    let tick;
+    const GLib = {
+        timeout_add(_priority, _interval, callback) { tick = callback; return 8; },
+        source_remove(id) { assert.equal(id, 8); calls.removed++; },
+    };
+    const {DockWatchdog} = load('dock-watchdog.js', 'DockWatchdog', {
+        Main, ExtensionState, GLib, console: {warn() {}, error() {}},
+    });
+    const watchdog = new DockWatchdog('tahoe@example.com', () => calls.fallback++);
+    watchdog.start();
+    return {watchdog, calls, extension, monitor, Main, setReady: value => ready = value,
+        ticks: n => { for (let i = 0; i < n; i++) tick(); }};
+}
+
+test('a missing dock falls back once and late activation is suppressed', () => {
+    const f = watchdogFixture();
+    f.ticks(15);
+    assert.equal(f.calls.fallback, 0);
+    f.ticks(1);
+    assert.equal(f.calls.fallback, 1);
+    assert.equal(f.watchdog.usingFallback, true);
+    f.setReady(true);
+    f.ticks(2);
+    assert.equal(f.calls.fallback, 1);
+    assert.equal(f.calls.suspend, 3);
+    f.watchdog.stop();
+    assert.equal(f.calls.removed, 1);
+});
+
+test('fullscreen and locked sessions do not trigger a fallback, but runtime loss does', () => {
+    const f = watchdogFixture();
+    f.setReady(true);
+    f.ticks(20);
+    f.setReady(false);
+    f.monitor.inFullscreen = true;
+    f.ticks(20);
+    f.monitor.inFullscreen = false;
+    f.Main.sessionMode.isLocked = true;
+    f.ticks(20);
+    f.Main.sessionMode.isLocked = false;
+    assert.equal(f.calls.fallback, 0);
+    f.ticks(5);
+    assert.equal(f.calls.fallback, 0);
+    f.ticks(1);
+    assert.equal(f.calls.fallback, 1);
+});
+
+test('extension errors and internal animation errors trigger immediate fallback', () => {
+    const init = watchdogFixture();
+    init.extension.state = 3;
+    init.ticks(1);
+    assert.equal(init.calls.fallback, 1);
+    const runtime = watchdogFixture();
+    runtime.extension.stateObj.darwinDockFailed = true;
+    runtime.ticks(1);
+    assert.equal(runtime.calls.fallback, 1);
+    const staleActor = watchdogFixture();
+    staleActor.extension.stateObj.darwinDockReady = () => { throw new Error('invalid actor'); };
+    staleActor.ticks(1);
+    assert.equal(staleActor.calls.fallback, 1);
+});
+
+test('health rejects a blank dock and hides primary actors before backup starts', () => {
+    const {tahoeDockHealth} = load('tahoe-dock-health.js', 'tahoeDockHealth');
+    const hidden = [];
+    const dock = {
+        _onChrome: true, mapped: true, opacity: 255,
+        _monitor: {x: 0, y: 0, width: 800, height: 600},
+        _background: {get_transformed_position: () => [350, 550], get_transformed_size: () => [80, 45]},
+        renderArea: {opacity: 255}, _icons: [],
+        hide: () => hidden.push('dock'), struts: {hide: () => hidden.push('struts')},
+        dwell: {hide: () => hidden.push('dwell')},
+    };
+    const source = {docks: [dock], destroyDocks: () => hidden.push('destroy'),
+        _showMainOverviewDash: visible => hidden.push(visible ? 'restore dash' : 'hide dash')};
+    assert.equal(tahoeDockHealth.ready(source), false);
+    dock._icons.push({});
+    assert.equal(tahoeDockHealth.ready(source), true);
+    dock._background.get_transformed_position = () => [350, 601];
+    assert.equal(tahoeDockHealth.ready(source), false);
+    dock._hidden = true;
+    assert.equal(tahoeDockHealth.ready(source), true);
+    tahoeDockHealth.suspend(source);
+    tahoeDockHealth.suspend(source);
+    assert.deepEqual(hidden, ['dock', 'struts', 'dwell', 'destroy', 'restore dash']);
+    assert.equal(tahoeDockHealth.ready(source), false);
+});
+
+test('dock effects produce glow and changing holographic reflections, and tilt resets', () => {
+    const {dockFinish, tiltDockIcon} = load('surface-effects.js', 'dockFinish, tiltDockIcon');
+    assert.match(dockFinish('glass', [40, 60, 70], 0.5), /box-shadow:[^;]*0 0 12px/);
+    assert.match(dockFinish('tilt', [40, 60, 70], 0.5), /background-gradient-direction: vertical/);
+    const idle = dockFinish('holographic', [40, 60, 70], 0.5);
+    assert.match(idle, /background-gradient-direction: horizontal/);
+    assert.notEqual(idle, dockFinish('holographic', [40, 60, 70], 0.5, true));
+    const renderer = {set_pivot_point() {}};
+    const icon = {width: 100, height: 80, transform_stage_point: () => [true, 75, 60]};
+    tiltDockIcon(renderer, icon, [0, 0], true);
+    assert.equal(renderer.rotation_angle_x, -4);
+    assert.equal(renderer.rotation_angle_y, 4.5);
+    tiltDockIcon(renderer, icon, [0, 0], false);
+    assert.equal(Math.abs(renderer.rotation_angle_x), 0);
+    assert.equal(renderer.rotation_angle_y, 0);
+});

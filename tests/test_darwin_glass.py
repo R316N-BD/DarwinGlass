@@ -18,6 +18,7 @@ import inspect
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -313,12 +314,20 @@ class TestVisualCompleteness(unittest.TestCase):
         self.assertEqual(values[cg.GG_SETTINGS + "enabled-modules"], ["topbar"])
         self.assertEqual(values[cg.TAHOE_DOCK_SETTINGS + "dock-location"], 0)
         self.assertFalse(values[cg.TAHOE_DOCK_SETTINGS + "autohide-dash"])
-        self.assertNotIn(cg.GG_SETTINGS + "dock-icon-size", values)
+        self.assertEqual(values[cg.GG_SETTINGS + "dock-position"], "bottom")
+        self.assertEqual(values[cg.GG_SETTINGS + "dock-icon-size"], 44)
         with mock.patch.object(cg, "run", return_value="@as []"):
             lists = cg.extension_lists(args, [cg.TAHOE_DOCK, cg.extras.GLASS_WIDGETS])
         self.assertIn(cg.TAHOE_DOCK, lists[cg.SHELL + "enabled-extensions"][1])
         self.assertNotIn(cg.TAHOE_DOCK, lists[cg.SHELL + "disabled-extensions"][1])
+        self.assertIn(cg.TAHOE_DOCK_SOURCE, lists[cg.SHELL + "disabled-extensions"][1])
         self.assertIn("ding@rastersoft.com", lists[cg.SHELL + "disabled-extensions"][1])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required for the dock runtime fixtures")
+    def test_dock_runtime_fixtures(self):
+        proc = subprocess.run(["node", "--test", str(ROOT / "tests/test-dock-runtime.mjs")],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def test_golden_gate_panel_labels_use_english(self):
         with tempfile.TemporaryDirectory() as directory:
