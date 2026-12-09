@@ -490,6 +490,41 @@ class TestRollbackMerge(unittest.TestCase):
 
 
 class TestDoctorWiring(unittest.TestCase):
+    def test_diagnose_records_states_and_event_counts_without_private_paths_or_raw_logs(self):
+        import darwin_diagnostics
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            journal = root / "installation.json"
+            journal.write_text(json.dumps({"phase": "installed", "dock": "tahoe", "owner": "secret-owner"}))
+            output = root / "report.txt"
+            image = (root / "private-file.jpg").as_uri()
+
+            def capture(*args, **kwargs):
+                return {
+                    "gnome-shell": "GNOME Shell 50.2",
+                    "gnome-extensions": "State: ACTIVE\nEnabled: Yes\nPath: /home/private-account",
+                    "dconf": repr(image),
+                    "update-alternatives": "Value: /usr/local/share/darwin-glass/gdm/gdm-theme.gresource",
+                    "journalctl": "Tahoe dock animation failed /home/private-account/private log payload",
+                }.get(args[0])
+
+            with mock.patch.object(cg, "JOURNAL", journal), \
+                 mock.patch.object(darwin_diagnostics, "capture", side_effect=capture), \
+                 mock.patch.object(cg, "locked_journal") as lock:
+                self.assertEqual(cg.main(["diagnose", "--output", str(output)]), 0)
+                lock.assert_not_called()
+            report = output.read_text()
+            for item in ("GNOME Shell: 50.2", "dock: tahoe", "ACTIVE (enabled: yes)",
+                         "other file (missing)", "Ubuntu sign-in theme: Darwin Glass",
+                         "Tahoe dock animation error: 1"):
+                self.assertIn(item, report)
+            for private in ("secret-owner", "private-account", "private log payload", "private-file.jpg"):
+                self.assertNotIn(private, report)
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(FileExistsError):
+                darwin_diagnostics.save_report("duplicate", output)
+
     def test_environment_checks_cover_original_guards(self):
         names = {name for name, *_ in cg.check_environment.__defaults__} if False else None
         src = INSTALLER.read_text()

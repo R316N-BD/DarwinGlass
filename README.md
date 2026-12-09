@@ -167,6 +167,16 @@ For example, choose `--accent iris --window-buttons right --controls standard` w
 
 The GNOME lock screen uses the wallpaper for your selected palette, including when you keep a personal desktop background. Full applies the same palette to the Ubuntu login screen when GDM has a compatible `gdm-theme.gresource` alternative. The login screen uses the palette wallpaper, a glass sign-in card, rounded avatars, and a pill-shaped password field. Full records the previous greeter so `python3 darwin-glass.py remove` can restore it. Reboot after installing to load the updated greeter.
 
+## Diagnostic report
+
+Run the following from your GNOME desktop after reproducing an issue. For install and uninstall comparisons, run it once before and once afterward.
+
+```bash
+python3 darwin-glass.py diagnose
+```
+
+The command prints the path of a new text report in your home folder. It records GNOME and extension states, wallpaper file availability, the selected sign-in theme, and counts of relevant shell log events. It writes the report locally without changing desktop settings or uploading logs. You can use `--output PATH` to choose a new file.
+
 To manage a standalone greeter separately:
 
 ```sh
