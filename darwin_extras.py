@@ -607,6 +607,19 @@ export default class Dash2DockLiteExt extends Extension {
                  """  createTheDocks() {
     if (this.darwinDockSuspended) return;
 """)
+    replace_once(extension_js, "  _onOverviewShowing() {",
+                 """  _onOverviewShowing() {
+    if (this.darwinDockSuspended) return;""")
+    replace_once(extension_js, """  _onOverviewHidden() {
+    //Main.overview.dash.set_height(1);
+    this._inOverview = false;""",
+                 """  _onOverviewHidden() {
+    if (this.darwinDockSuspended) return;
+    this._inOverview = false;
+    if (!this.autohide_dash) {
+      this.docks.forEach(dock => dock.slideIn());
+      this.animate({refresh: true});
+    }""")
     replace_once(extension_js, "    this._backgroundStyle = `${border_style} ${panel_borders}`;",
                  f"""    this._backgroundStyle = `${{border_style}} ${{panel_borders}}`;
     this._darwinHoverStyle = null;
