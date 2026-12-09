@@ -53,7 +53,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--widgets clock`, `--widgets calendar`, or `--widgets both` | Install the optional desktop widgets with the selected cards visible. |
 | `--light` | Use the light variant of the selected theme and a pale glass dock. The default is dark. |
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
-| `--effect glass`, `tilt`, or `holographic` | Keep the current glass, add beveled depth with pointer-responsive tilt, or use iridescent edges that change on hover and focus. Glass is the default. |
+| `--effect glass`, `tilt`, or `holographic` | Use glass with a soft edge glow, add beveled depth with pointer-responsive tilt, or use iridescent edges that change on hover and focus. Glass is the default. |
 | `--keep-wallpaper` | Keep the current background and picture mode. |
 | `--expanded` | Add Firefox, MacTahoe GTK4, the app-grid launcher, icon overrides, Orbit menus, the themed GNOME lock screen, and desktop extras. |
 | `--accent` (`ocean`, `iris`, `amber`, `rose`) | Choose the dock tint and expanded GTK4 accent. |
@@ -78,7 +78,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 
 ### Surface effects
 
-- **Glass** uses the standard Darwin Glass appearance.
+- **Glass** keeps the flat glass surfaces and adds a soft violet, amber, and teal rim to the dock, Quick Settings, and Spotlight. The dock’s glow fades with its opacity.
 - **3D Tilt** adds bevels and deeper shadows. Quick Settings tile contents and dock icons tilt toward the pointer on supported GNOME sessions. `--reduced-motion` and GNOME’s animation setting keep those surfaces still.
 - **Holographic** adds violet, amber, and teal reflections to Quick Settings, the dock, and Spotlight. Quick Settings buttons and Spotlight grid results shift color on hover or keyboard focus.
 

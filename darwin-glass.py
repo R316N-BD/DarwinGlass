@@ -644,8 +644,7 @@ def apply(args):
         golden = source("golden-gate", staging, args.sources)
         stage_extension(golden / "core/extension", staging / GG, match[1], GG)
         integrate_panel(staging / GG)
-        if args.effect != "glass":
-            extras.stage_surface_effect(staging / GG, ROOT, args.effect, args.reduced_motion, replace_once)
+        extras.stage_surface_effect(staging / GG, ROOT, args.effect, args.reduced_motion, replace_once)
         if args.expanded:
             extras.expand_dock(staging / GG, ROOT / "appearance", replace_once)
             extras.expand_panel(staging / GG, replace_once)
@@ -667,8 +666,7 @@ def apply(args):
         if args.spotlight:
             stage_extension(tahoe / "extensions" / SPOTLIGHT, staging / SPOTLIGHT, match[1], SPOTLIGHT)
             integrate_spotlight(staging / SPOTLIGHT / "extension.js")
-            if args.effect != "glass":
-                stage_spotlight_effect(staging / SPOTLIGHT, args.effect)
+            stage_spotlight_effect(staging / SPOTLIGHT, args.effect)
             staged_paths.append(staging / SPOTLIGHT)
         if args.widgets:
             stage_extension(ROOT / "extensions" / WIDGETS, staging / WIDGETS, match[1], WIDGETS)
@@ -880,7 +878,7 @@ def setup(journal, install_parser):
         options.append("--no-system")
     if choose("Appearance", ("dark", "light"), "dark") == "light":
         options.append("--light")
-    print("  Glass keeps the current look. 3D Tilt adds pointer-responsive depth. Holographic adds shifting color.")
+    print("  Glass adds a soft edge glow. 3D Tilt adds pointer-responsive depth. Holographic adds shifting color.")
     options.extend(("--effect", choose("Effects", EFFECTS, "glass")))
     apply(install_options(install_parser.parse_args(options)))
 
