@@ -2,7 +2,7 @@
 
 A Tahoe-inspired desktop for GNOME with Darwin Glass setup, appearance settings, and rollback.
 
-Darwin Glass pairs Golden Gate's floating dock and glass panel with WhiteSur's GTK application theme and icons. The preset adds a translucent dock with running-app indicators, Downloads and Trash, left-aligned window buttons, and an original coastal wallpaper. An optional Spotlight launcher comes from the macOS 26 GNOME bundle. Optional clock and calendar cards sit on the wallpaper behind your windows.
+Darwin Glass pairs Golden Gate's floating dock and glass panel with WhiteSur icons and a choice of MacTahoe or WhiteSur app styling. The dock shows running apps and includes Downloads and Trash. Full enables the MacTahoe theme, Spotlight actions, and clock and calendar cards.
 
 ## Desktop previews
 
@@ -40,7 +40,7 @@ The installation uses the existing account and fetches pinned revisions from Git
 | --- | --- |
 | `--spotlight` | Connect the top-bar search button to Spotlight and enable its desktop actions. Spotlight takes over GNOME’s overview search while active. Omit this option to keep native overview search. |
 | `--widgets clock`, `--widgets calendar`, or `--widgets both` | Install the optional desktop widgets with the selected cards visible. |
-| `--light` | Use WhiteSur Light and a pale glass dock. The default uses WhiteSur Dark. |
+| `--light` | Use the light variant of the selected theme and a pale glass dock. The default is dark. |
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
 | `--keep-wallpaper` | Keep the current background and picture mode. |
 | `--expanded` | Add Firefox, MacTahoe GTK4, the app-grid launcher, icon overrides, Orbit menus, the themed GNOME lock screen, and desktop extras. |
@@ -52,8 +52,8 @@ The installation uses the existing account and fetches pinned revisions from Git
 | `--cursor` | Install the macOS Tahoe-style dark cursor theme (MacTahoe cursors, pinned revision). |
 | `--fonts` | Download Inter and JetBrains Mono into `~/.local/share/fonts` (no sudo, OFL-licensed from google/fonts) and apply them. |
 | `--wallpapers-extra` | Add the MacOS-26 abstract wallpaper set to the Darwin Glass wallpaper folder. |
-| `--shell-theme` | Apply the bundled Tahoe shell theme (MIT, by Kayozxo) to the overview, menus, and OSD via User Themes. |
-| `--app-theme tahoe` or `whitesur` | Choose light or dark Tahoe styling or WhiteSur for GTK3 apps. |
+| `--shell-theme` | Apply upstream MacTahoe to the GNOME overview, menus, and OSD via User Themes. |
+| `--app-theme tahoe` or `whitesur` | Choose MacTahoe or WhiteSur for GTK3 apps. |
 | `--tray` | Surface app status icons in the top bar through a compatible AppIndicator extension. |
 | `--app-grid` | Organize a default GNOME app grid with installed apps and optional Utilities and Productivity folders. |
 | `--full` | Enable the Tahoe GTK3 preset, expanded modules, Spotlight, both widgets, status icons, app organization, cursor, fonts, wallpapers, rounded windows, and optional Tahoe Shell styling. |
@@ -72,9 +72,9 @@ For the complete Tahoe-inspired desktop:
 python3 darwin-glass.py install --full
 ```
 
-Full uses the Golden Gate dock and Quick Settings together with the Tahoe application theme and WhiteSur icons. It reuses a compatible AppIndicator extension when installed and keeps the app folders and ordering you already configured. The **Darwin Glass Settings** app and **restore** action work with this preset.
+Full pairs MacTahoe's GTK3 and GTK4 styling with the Golden Gate dock and Quick Settings, WhiteSur icons, and Darwin Glass Spotlight actions. It fetches prepared theme archives from a pinned MacTahoe revision. It reuses a compatible AppIndicator extension when installed and keeps the app folders and ordering you already configured. The **Darwin Glass Settings** app and **restore** action work with this preset.
 
-The optional Tahoe Shell appearance uses a compatible User Themes extension supplied by the system or your user account. The bundle also ships User Themes for GNOME 50. The lock screen uses the user preset. [The GDM login appearance](#optional-ubuntu-login-screen) has its own install command.
+The optional MacTahoe Shell appearance uses a compatible User Themes extension supplied by the system or your user account. The bundle also ships User Themes for GNOME 50. The lock screen uses the user preset. [The GDM login appearance](#optional-ubuntu-login-screen) has its own install command.
 
 ## Expanded appearance
 
@@ -87,7 +87,7 @@ python3 darwin-glass.py install --expanded --spotlight --widgets both --accent o
 | Feature | Behavior |
 | --- | --- |
 | Firefox | Adds a compact Darwin Glass toolbar, rounded address bar, and light and dark tab styling. If a single default Firefox profile is found, it is selected automatically. Pass `--firefox-profile` for a specific regular, Snap, or Flatpak profile. Firefox shows the change after restart. |
-| GTK4 and libadwaita | Uses the fork's MacTahoe GTK4 theme with the chosen Darwin Glass accent. The installer adds managed imports to the user's GTK configuration. `--controls standard` switches the GTK4 header buttons to a neutral appearance. |
+| GTK4 and libadwaita | Uses upstream MacTahoe with the chosen Darwin Glass accent. The installer adds managed imports to the user's GTK configuration. `--controls standard` switches the GTK4 header buttons to a neutral appearance. |
 | Typography | Applies the open fonts Inter and JetBrains Mono when installed. On Ubuntu the packages are `fonts-inter` and `fonts-jetbrains-mono`. |
 | Dock and app grid | Adds an original Show Applications button to the Golden Gate dock and orders a set of common installed apps first in GNOME’s app grid. |
 | Snap and AppImage icons | Applies per-user overrides for detected Obsidian, GitHub Desktop, Wireshark, Liner, and LibreOffice entries that have matching icons. AppImages need an existing desktop entry. |
@@ -172,11 +172,11 @@ Log out and back in after removing. Removal restores the settings captured at in
 | Component | Source |
 | --- | --- |
 | Dock, panel, preferences, and shell blur | [Golden Gate GNOME](https://github.com/CarmiMbantu/golden-gate-gnome/tree/a3a40adef4248c96531d536d0f4a4415de767c2f) |
-| Expanded app styling, refraction, widgets, Orbit menus, and optional launcher | [MacOS-26-Gnome pinned source](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d) and [Spotlight](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d/extensions/spotlight%40nin) |
-| GTK theme | [WhiteSur GTK](https://github.com/vinceliuice/WhiteSur-gtk-theme/tree/99247ecd219bdc1c7409baff062b4aafcf1102a7) |
+| Refraction, widgets, Orbit menus, and optional launcher | [MacOS-26-Gnome pinned source](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d) and [Spotlight](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d/extensions/spotlight%40nin) |
+| Tahoe GTK3, GTK4, and Shell | [MacTahoe GTK by vinceliuice](https://github.com/vinceliuice/MacTahoe-gtk-theme/tree/1e45e19f510edb8cde18fa84d6cd5319f60b086b) |
+| Standard GTK3 | [WhiteSur GTK](https://github.com/vinceliuice/WhiteSur-gtk-theme/tree/99247ecd219bdc1c7409baff062b4aafcf1102a7) |
 | Icons | [WhiteSur icons](https://github.com/vinceliuice/WhiteSur-icon-theme/tree/73d8040da51a9ed74e47c7366e7e9ff437601a5c) |
 | Cursor theme | [MacTahoe cursors](https://github.com/vinceliuice/MacTahoe-icon-theme/tree/839848b9a8a38a92a6936e30c4abe35cc6f2546d) (GPL-3.0) |
-| Tahoe GTK3 and Shell themes (`themes/Tahoe-*`, MIT) | [GNOME-macOS-Tahoe](https://github.com/Kayozxo/GNOME-macOS-Tahoe) by Kayozxo; license preserved at [themes/Tahoe-LICENSE-MIT.txt](themes/Tahoe-LICENSE-MIT.txt) |
 | Fonts | [Inter](https://github.com/rsms/inter) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) via [google/fonts](https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4) (OFL-1.1) |
 
-The installer fetches each upstream component from its pinned revision; only the Tahoe shell themes and preview artwork are vendored. No Apple proprietary assets (wallpapers, SF fonts, sounds, logos) are included — the wallpaper bundles in the Tahoe source were intentionally excluded. The editable preview artwork is in [previews/source](previews/source). The artwork includes WhiteSur icons and the Golden Gate bridge mark. See the [WhiteSur authors](previews/WHITESUR-AUTHORS) and the [GPL 3.0 license for the included upstream artwork](previews/COPYING-GPL-3.0).
+The installer fetches upstream components from pinned revisions and preserves MacTahoe's license notice with the staged themes. Offline installs that use MacTahoe look for a checkout named `mactahoe` under the `--sources` directory. The editable preview artwork is in [previews/source](previews/source). The artwork includes WhiteSur icons and the Golden Gate bridge mark. See the [WhiteSur authors](previews/WHITESUR-AUTHORS) and the [GPL 3.0 license for the included upstream artwork](previews/COPYING-GPL-3.0).

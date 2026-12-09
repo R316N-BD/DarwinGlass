@@ -259,12 +259,14 @@ def gtk_style(appearance, accent, buttons):
             .replace("@DARWIN_BUTTONS@", title_css)).encode()
 
 
-def copy_gtk(source, target):
+def copy_gtk(releases, target, license_file):
     target.mkdir()
-    for directory in ("assets", "windows-assets"):
-        shutil.copytree(source / directory, target / directory)
-    for name in ("gtk-Light.css", "gtk-Dark.css"):
-        shutil.copy2(source / name, target / name)
+    for color in ("Light", "Dark"):
+        gtk = releases / f"MacTahoe-{color}" / "gtk-4.0"
+        if not (gtk / "gtk.css").is_file():
+            raise RuntimeError(f"MacTahoe {color} is missing its GTK4 stylesheet.")
+        shutil.copytree(gtk, target / color, symlinks=True)
+    shutil.copy2(license_file, target / "COPYING")
 
 
 def prepare_gtk(changes, config, appearance, installed, args):
@@ -275,7 +277,7 @@ def prepare_gtk(changes, config, appearance, installed, args):
         target = gtk / name
         old, mode = capture_file(target)
         imports = ('/* Darwin Glass */\n'
-                   f'@import url("{(installed / f"gtk-{color}.css").as_uri()}");\n'
+                   f'@import url("{(installed / color / "gtk.css").as_uri()}");\n'
                    '@import url("darwin-glass.css");\n').encode()
         plan_change(changes, target, old, mode, imports + (old or b""), undo=(imports, b""))
 
@@ -494,17 +496,16 @@ def compatible_extension(directories, candidates, shell):
     return None
 
 
-def stage_tahoe_gtk3(root, target, color, theme):
-    source = root / "themes" / f"Tahoe-{color}"
+def stage_tahoe_gtk3(source, target, theme, license_file):
     gtk = source / "gtk-3.0"
-    if not (gtk / "gtk.gresource").is_file():
-        raise RuntimeError("The bundled Tahoe GTK3 theme is missing its compiled resource.")
-    shutil.copytree(gtk, target / "gtk-3.0")
+    if not (gtk / "gtk.css").is_file():
+        raise RuntimeError("MacTahoe is missing its GTK3 stylesheet.")
+    shutil.copytree(gtk, target / "gtk-3.0", symlinks=True)
     (target / "index.theme").write_text(
         f"[Desktop Entry]\nType=X-GNOME-Metatheme\nName={theme}\n"
         f"\n[X-GNOME-Metatheme]\nGtkTheme={theme}\n"
     )
-    shutil.copy2(root / "themes/Tahoe-LICENSE-MIT.txt", target / "COPYING")
+    shutil.copy2(license_file, target / "COPYING")
 
 
 def keep_panel_tray(extension, replace_once, expanded):

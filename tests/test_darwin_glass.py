@@ -157,23 +157,14 @@ class TestPinnedSchema(unittest.TestCase):
 
 
 class TestVisualCompleteness(unittest.TestCase):
-    """The full-macOS-visuals additions: sources, vendored themes, wiring."""
+    """Source pins and wiring for the Full preset."""
 
     def test_new_sources_pinned(self):
-        for name in ("cursors", "fonts"):
+        for name in ("cursors", "fonts", "mactahoe"):
             self.assertIn(name, cg.SOURCES)
             slug, revision, patterns = cg.SOURCES[name]
             self.assertRegex(revision, r"^[0-9a-f]{40}$", name)
             self.assertTrue(patterns, name)
-
-    def test_tahoe_shell_themes_vendored_with_license(self):
-        for variant in ("Tahoe-Dark", "Tahoe-Light"):
-            theme = ROOT / "themes" / variant
-            self.assertTrue((theme / "gnome-shell" / "gnome-shell.css").is_file(), variant)
-            self.assertTrue((theme / "index.theme").is_file(), variant)
-        self.assertTrue((ROOT / "themes" / Tahoe_LICENSE).is_file()
-                        if (Tahoe_LICENSE := "Tahoe-LICENSE-MIT.txt") else False)
-        self.assertIn("MIT", (ROOT / "themes" / Tahoe_LICENSE).read_text())
 
     def test_rounded_settings_keys_match_schema_vocabulary(self):
         values = cg.extras.rounded_settings()
@@ -401,14 +392,30 @@ class AppearanceTests(unittest.TestCase):
 
 
 class TestCompletePreset(unittest.TestCase):
-    def test_uses_the_matching_gtk3_resource_and_license(self):
-        for variant in ("Light", "Dark"):
-            with tempfile.TemporaryDirectory() as temporary:
-                theme = Path(temporary) / "theme"
-                cg.extras.stage_tahoe_gtk3(ROOT, theme, variant, "Darwin-Glass-Tahoe")
-                self.assertTrue((theme / "gtk-3.0" / "gtk.gresource").is_file())
-                self.assertIn("GtkTheme=Darwin-Glass-Tahoe", (theme / "index.theme").read_text())
-                self.assertIn("MIT", (theme / "COPYING").read_text())
+    def test_mactahoe_staging_keeps_variant_assets_and_license(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            license_file = root / "COPYING"
+            license_file.write_text("MacTahoe license")
+            for color in ("Light", "Dark"):
+                release = root / f"MacTahoe-{color}"
+                for version in ("gtk-3.0", "gtk-4.0"):
+                    gtk = release / version
+                    (gtk / "assets").mkdir(parents=True)
+                    (gtk / "gtk.css").write_text('@import url("assets/palette.css");')
+                    (gtk / "assets" / "palette.css").write_text(color)
+
+            theme = root / "theme"
+            cg.extras.stage_tahoe_gtk3(root / "MacTahoe-Light", theme, "Darwin-Glass-Tahoe", license_file)
+            self.assertEqual((theme / "gtk-3.0/assets/palette.css").read_text(), "Light")
+            self.assertIn("GtkTheme=Darwin-Glass-Tahoe", (theme / "index.theme").read_text())
+            self.assertEqual((theme / "COPYING").read_text(), license_file.read_text())
+
+            gtk4 = root / "staged-gtk4"
+            cg.extras.copy_gtk(root, gtk4, license_file)
+            for color in ("Light", "Dark"):
+                self.assertEqual((gtk4 / color / "assets/palette.css").read_text(), color)
+            self.assertEqual((gtk4 / "COPYING").read_text(), license_file.read_text())
 
     def test_existing_app_grid_is_preserved(self):
         def run(*args, **kwargs):

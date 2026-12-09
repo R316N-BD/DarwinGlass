@@ -49,6 +49,8 @@ SOURCES = {
                     ["/core/extension/", "/LICENSE", "/THIRD_PARTY_NOTICES.md"]),
     "tahoe": ("xnoviiq/MacOS-26-Gnome", "c3eb105e79d9ea832ffacf188196065ad5c68a8d",
               [f"/extensions/{SPOTLIGHT}/"]),
+    "mactahoe": ("vinceliuice/MacTahoe-gtk-theme", "1e45e19f510edb8cde18fa84d6cd5319f60b086b",
+                 ["/release/MacTahoe-Dark.tar.xz", "/release/MacTahoe-Light.tar.xz", "/COPYING"]),
     "whitesur": ("vinceliuice/WhiteSur-gtk-theme", "99247ecd219bdc1c7409baff062b4aafcf1102a7",
                   ["/release/WhiteSur-Dark.tar.xz", "/release/WhiteSur-Light.tar.xz", "/COPYING"]),
     "icons": ("vinceliuice/WhiteSur-icon-theme", "73d8040da51a9ed74e47c7366e7e9ff437601a5c",
@@ -418,6 +420,7 @@ def apply(args):
         else:
             print("Install the User Themes extension for this GNOME version to enable the optional Shell theme.")
     use_shell_theme = extras.USER_THEME in (*additions, *reuse)
+    use_mactahoe = args.app_theme == "tahoe" or args.expanded or use_shell_theme
     dirs = [DATA / "themes" / theme, *(DATA / "icons" / name for name in icons),
             DATA / "darwin-glass", extensions / GG]
     if args.spotlight:
@@ -436,8 +439,10 @@ def apply(args):
     if args.dry_run:
         print("Darwin Glass dry run — no changes will be made.\n")
         planned = {name for name in SOURCES}
-        if not args.expanded and not args.wallpapers_extra and not args.spotlight and not additions:
+        if not (args.wallpapers_extra or args.spotlight or any(uuid != extras.LOCK for uuid in additions)):
             planned.discard("tahoe")
+        if not use_mactahoe:
+            planned.discard("mactahoe")
         if args.app_theme == "tahoe":
             planned.discard("whitesur")
         if not args.cursor:
@@ -483,8 +488,18 @@ def apply(args):
         staged_icons = staging / "staged-icons"
         staged_icons.mkdir()
         staged_theme = staging / base_theme
+        if use_mactahoe:
+            mactahoe = source("mactahoe", staging, args.sources)
+            releases = staging / "mactahoe-releases"
+            releases.mkdir()
+            variants = ("Light", "Dark") if args.expanded else (color,)
+            for variant_name in variants:
+                run("tar", "-xJf", mactahoe / "release" / f"MacTahoe-{variant_name}.tar.xz",
+                    "--no-same-owner", "--no-same-permissions", "-C", releases)
+            selected_theme = releases / f"MacTahoe-{color}"
+            license_file = mactahoe / "COPYING"
         if args.app_theme == "tahoe":
-            extras.stage_tahoe_gtk3(ROOT, staged_theme, color, theme)
+            extras.stage_tahoe_gtk3(selected_theme, staged_theme, theme, license_file)
         else:
             whitesur = source("whitesur", staging, args.sources)
             run("tar", "-xJf", whitesur / "release" / f"{base_theme}.tar.xz",
@@ -530,9 +545,7 @@ def apply(args):
         if args.wallpapers_extra:
             tahoe_paths.extend(f"/wallpapers/{name}" for name in extras.WALLPAPER_EXTRAS)
         if args.expanded:
-            tahoe_paths.extend(("/configs/gtk-4.0/gtk-Light.css", "/configs/gtk-4.0/gtk-Dark.css",
-                                "/configs/gtk-4.0/assets/", "/configs/gtk-4.0/windows-assets/",
-                                "/icons/MacOS-Like-Dark/apps/scalable/Liner.svg"))
+            tahoe_paths.append("/icons/MacOS-Like-Dark/apps/scalable/Liner.svg")
         if extras.BLUR in additions:
             tahoe_paths.append("/configs/extensions.dconf")
         tahoe = source("tahoe", staging, args.sources, tahoe_paths) if tahoe_paths else None
@@ -560,9 +573,11 @@ def apply(args):
             for name in extras.WALLPAPER_EXTRAS:
                 shutil.copy2(tahoe / "wallpapers" / name, assets / name)
         if use_shell_theme:
-            shell_theme = f"Tahoe-{color}"
             staged_theme_dir = staging / "staged-shell-theme"
-            shutil.copytree(ROOT / "themes" / shell_theme, staged_theme_dir)
+            if not (selected_theme / "gnome-shell/gnome-shell.css").is_file():
+                raise RuntimeError("MacTahoe is missing its GNOME Shell stylesheet.")
+            shutil.copytree(selected_theme / "gnome-shell", staged_theme_dir / "gnome-shell", symlinks=True)
+            shutil.copy2(license_file, staged_theme_dir / "COPYING")
             staged_paths.append(staged_theme_dir)
 
         files = []
@@ -572,7 +587,8 @@ def apply(args):
                 font_file = fonts_source / relative
                 if not font_file.is_file():
                     raise RuntimeError(f"google/fonts is missing {relative}.")
-                extras.owned_file(files, DATA / "fonts" / font_file.name,
+                name = f"{font_file.parent.name}-{font_file.name}" if relative in extras.FONT_LICENSES else font_file.name
+                extras.owned_file(files, DATA / "fonts" / name,
                                   font_file.read_bytes())
         firefox = None
         if args.expanded or args.firefox_profile:
@@ -590,7 +606,7 @@ def apply(args):
         if use_shell_theme:
             values[SHELL + "extensions/user-theme/name"] = f"Tahoe-{color}"
         if args.expanded:
-            extras.copy_gtk(tahoe / "configs/gtk-4.0", assets / "mactahoe-gtk4")
+            extras.copy_gtk(releases, assets / "mactahoe-gtk4", license_file)
             liner = tahoe / "icons/MacOS-Like-Dark/apps/scalable/Liner.svg"
             if liner.is_file():
                 shutil.copy2(liner, staged_icons / icon_base / "apps/scalable/Liner.svg")
@@ -783,7 +799,7 @@ def main():
     install.add_argument("--wallpapers-extra", action="store_true",
                          help="add the MacOS-26 abstract wallpaper set to the wallpaper folder")
     install.add_argument("--shell-theme", action="store_true",
-                         help="apply the bundled Tahoe shell theme (overview, menus, OSD)")
+                         help="apply the upstream MacTahoe shell theme (overview, menus, OSD)")
     install.add_argument("--app-theme", choices=("tahoe", "whitesur"),
                          help="choose the GTK3 application style")
     install.add_argument("--tray", action="store_true", help="show app status icons in the Darwin Glass panel")
