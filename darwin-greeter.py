@@ -20,6 +20,10 @@ DIRECTORY = Path("/usr/local/share/darwin-glass/gdm")
 DESTINATION = DIRECTORY / GROUP
 STATE = DIRECTORY / "previous.json"
 PREFIX = "/org/gnome/shell/theme/"
+GREETER_PALETTES = {
+    "iphone": ("darwin-glass.svg", "#191b22", "#84baff"),
+    "ubuntu": ("darwin-glass-ubuntu.svg", "#2c1024", "#ffa676"),
+}
 
 
 def run(*args, capture=False, quiet=False):
@@ -33,7 +37,15 @@ def theme_stylesheets(paths):
             and "high-contrast" not in path}
 
 
-def build(resource, output):
+def build(resource, output, palette="iphone"):
+    wallpaper, background, focus_color = GREETER_PALETTES[palette]
+    palette_css = f"""
+#lockDialogGroup {{ background-color: {background}; }}
+.login-dialog .modal-dialog-button:focus,
+.login-dialog .modal-dialog-back-button:focus {{
+  box-shadow: inset 0 0 0 1px {focus_color};
+}}
+""".encode()
     paths = run("gresource", "list", resource, capture=True).decode().splitlines()
     sheets = theme_stylesheets(paths)
     if not sheets:
@@ -49,13 +61,14 @@ def build(resource, output):
             content = run("gresource", "extract", resource, target, capture=True)
             if target in sheets:
                 content += b"\n" + (PROJECT / "appearance/gdm.css").read_bytes()
+                content += palette_css
             name = f"asset-{index}"
             (root / name).write_bytes(content)
             ElementTree.SubElement(bundle, "file", alias=str(alias)).text = name
         reserved = PREFIX + "darwin-glass-greeter.svg"
         if reserved in paths:
             raise RuntimeError("The base resource is already a Darwin Glass greeter.")
-        shutil.copyfile(PROJECT / "assets/darwin-glass.svg", root / "wallpaper.svg")
+        shutil.copyfile(PROJECT / "assets" / wallpaper, root / "wallpaper.svg")
         ElementTree.SubElement(bundle, "file", alias=reserved.lstrip("/")).text = "wallpaper.svg"
         spec = root / "manifest.xml"
         ElementTree.ElementTree(manifest).write(spec, encoding="utf-8", xml_declaration=True)
@@ -114,7 +127,7 @@ def choose_previous(previous):
         run("update-alternatives", "--auto", GROUP)
 
 
-def install(owner=None):
+def install(owner=None, palette="iphone"):
     current, status = alternative()
     if os.path.lexists(STATE) or os.path.lexists(DESTINATION):
         raise RuntimeError("A Darwin Glass greeter is already staged. Remove it first.")
@@ -128,7 +141,7 @@ def install(owner=None):
             record.write_text(json.dumps(previous), encoding="utf-8")
             record.chmod(0o644)
             os.replace(record, STATE)
-        build(current, DESTINATION)
+        build(current, DESTINATION, palette)
         run("update-alternatives", "--install", LINK, GROUP, DESTINATION, "1")
         registered = True
         run("update-alternatives", "--set", GROUP, DESTINATION)
@@ -163,12 +176,16 @@ def remove(owner=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for name in ("install", "remove", "probe"):
+    install_cmd = commands.add_parser("install")
+    install_cmd.add_argument("--owner")
+    install_cmd.add_argument("--palette", choices=GREETER_PALETTES, default="iphone")
+    for name in ("remove", "probe"):
         commands.add_parser(name).add_argument("--owner")
     commands.add_parser("status")
     compile_cmd = commands.add_parser("build", help="compile against a chosen resource without changing GDM")
     compile_cmd.add_argument("base", type=Path)
     compile_cmd.add_argument("output", type=Path)
+    compile_cmd.add_argument("--palette", choices=GREETER_PALETTES, default="iphone")
     args = parser.parse_args()
     try:
         owner = getattr(args, "owner", None)
@@ -181,7 +198,7 @@ def main():
             output = args.output.absolute()
             if os.path.lexists(output):
                 raise RuntimeError(f"Output already exists: {output}")
-            build(args.base.absolute(), output)
+            build(args.base.absolute(), output, args.palette)
             print(output)
             return 0
         if args.action == "status":
@@ -194,7 +211,7 @@ def main():
         with (DIRECTORY / ".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if args.action == "install":
-                install(owner)
+                install(owner, args.palette)
             else:
                 remove(owner)
     except (RuntimeError, OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:

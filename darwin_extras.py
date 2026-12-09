@@ -15,6 +15,8 @@ import subprocess
 import tempfile
 from xml.etree import ElementTree
 
+from darwin_palette import PALETTES, firefox_css, gtk_css, mix, rgb_css, shell_css
+
 LOCK = "darwin-glass-lock@r316n-bd.github.io"
 BLUR = "blur-my-shell@aunetx"
 GLASS_WIDGETS = "liquidglass-widgets@local"
@@ -73,6 +75,7 @@ ICON_NAMES = {
 }
 # Each tuple contains the GTK accent and the dark/light dock tints.
 ACCENTS = {
+    **{key: (palette.accent, palette.dark, palette.light) for key, palette in PALETTES.items()},
     "ocean": ("#23748c", "#152a40", "#e4eff8"),
     "iris": ("#6851a1", "#291f44", "#ede5f8"),
     "amber": ("#8c541e", "#392a23", "#f8ede0"),
@@ -219,10 +222,12 @@ def effect_stylesheet(appearance, effect, surface):
     return "\n" + (appearance / f"{effect}-{surface}.css").read_text()
 
 
-def prepare_firefox(changes, profile, appearance, effect="glass"):
+def prepare_firefox(changes, profile, appearance, effect="glass", palette=None):
     require_closed_firefox(profile)
     chrome = profile / "chrome"
     styles = (appearance / "firefox.css").read_text() + effect_stylesheet(appearance, effect, "firefox")
+    if palette is not None:
+        styles += firefox_css(palette)
     owned_file(changes, chrome / "darwin-glass.css", styles.encode())
     target = chrome / "userChrome.css"
     old, mode = capture_file(target)
@@ -268,13 +273,28 @@ def gtk_style(appearance, accent, buttons, effect="glass"):
     return (stylesheet + effect_stylesheet(appearance, effect, "gtk4")).encode()
 
 
-def copy_gtk(releases, target, license_file):
+def append_css(path, css):
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write("\n" + css)
+
+
+def apply_gtk_palette(theme, palette, light, accent, toolkit):
+    append_css(theme / "gtk.css", gtk_css(palette, light, accent, toolkit))
+    dark = theme / "gtk-dark.css"
+    if dark.is_file() and not dark.samefile(theme / "gtk.css"):
+        append_css(dark, gtk_css(palette, False, accent, toolkit))
+
+
+def copy_gtk(releases, target, license_file, palette=None, accent=None):
     target.mkdir()
     for color in ("Light", "Dark"):
         gtk = releases / f"MacTahoe-{color}" / "gtk-4.0"
         if not (gtk / "gtk.css").is_file():
             raise RuntimeError(f"MacTahoe {color} is missing its GTK4 stylesheet.")
-        shutil.copytree(gtk, target / color, symlinks=True)
+        variant = target / color
+        shutil.copytree(gtk, variant, symlinks=True)
+        if palette is not None:
+            apply_gtk_palette(variant, palette, color == "Light", accent, "gtk-4.0")
     shutil.copy2(license_file, target / "COPYING")
 
 
@@ -333,7 +353,9 @@ def stage_flatpak_gtk(staged, releases, appearance, license_file, args):
             source = releases / f"MacTahoe-{color}" / toolkit
             if not (source / "gtk.css").is_file():
                 raise RuntimeError(f"MacTahoe {color} is missing its {toolkit} stylesheet.")
-            shutil.copytree(source, staged / toolkit / color, symlinks=True)
+            target = staged / toolkit / color
+            shutil.copytree(source, target, symlinks=True)
+            apply_gtk_palette(target, PALETTES[args.palette], color == "Light", ACCENTS[args.accent][0], toolkit)
     (staged / "darwin-glass.css").write_bytes(gtk_style(appearance, args.accent, args.controls, args.effect))
     shutil.copy2(license_file, staged / "COPYING")
 
@@ -360,6 +382,30 @@ def prepare_qt_theme(changes, config, light):
     theme = "MacTahoe" if light else "MacTahoeDark"
     owned_file(changes, settings, f"[General]\ntheme={theme}\n".encode())
     owned_file(changes, environment, b"QT_STYLE_OVERRIDE=kvantum\n")
+
+
+def apply_qt_palette(theme, palette):
+    for name, light in (("MacTahoe.kvconfig", True), ("MacTahoeDark.kvconfig", False)):
+        path = theme / name
+        text = path.read_text()
+        headings = re.search(r"(?ms)^\[GeneralColors\]\n(.*?)(?=^\[|\Z)", text)
+        if not headings:
+            raise RuntimeError(f"MacTahoe is missing the color table in {name}.")
+        background = palette.light if light else palette.dark
+        base = mix(background, "#ffffff", 0.52 if light else 0.04)
+        values = {
+            "window.color": background,
+            "base.color": base,
+            "alt.base.color": mix(base, palette.accent, 0.06 if light else 0.10),
+            "highlight.color": palette.accent,
+            "inactive.highlight.color": palette.accent,
+            "highlight.text.color": "#ffffff",
+            "inactive.highlight.text.color": "#ffffff",
+            "link.color": palette.accent if light else palette.accent_dark,
+        }
+        colors = re.sub(r"(?m)^([\w.]+)=([^\n]*)",
+                        lambda match: f"{match[1]}={values.get(match[1], match[2])}", headings[1])
+        path.write_text(text[:headings.start(1)] + colors + text[headings.end(1):])
 
 
 def icon_id_matches(app, name):
@@ -596,8 +642,24 @@ import {mountSlider} from './darwin-quick-settings.js';""")
 
 
 def append_surface_styles(extension, root):
-    with (extension / "stylesheet.css").open("a") as stream:
-        stream.write("\n" + (root / "appearance/surface-effects.css").read_text())
+    append_css(extension / "stylesheet.css", (root / "appearance/surface-effects.css").read_text())
+
+
+def stage_shell_palette(extension, palette, surface):
+    append_css(extension / "stylesheet.css", shell_css(palette, surface))
+
+
+def stage_panel_palette(extension, palette, replace_once):
+    path = extension / "modules/topbar.js"
+    replace_once(path, """        // Warm translucent brown sampled from the supplied macOS wallpaper
+        // strip (#795841 -> #6B5543), with a darker warm state for solid mode.
+        const startColor = this._solid ? '46,34,28' : '121,88,65';
+        const endColor = this._solid ? '28,21,18' : '107,85,67';""",
+                 f"""        const startColor = this._solid ? '{rgb_css(mix(palette.dark, palette.light, 0.07))}'
+            : '{rgb_css(mix(palette.dark, palette.accent_dark, 0.24))}';
+        const endColor = this._solid ? '{rgb_css(palette.dark)}'
+            : '{rgb_css(mix(palette.dark, palette.accent_dark, 0.12))}';""")
+    stage_shell_palette(extension, palette, "panel")
 
 
 def stage_surface_effect(extension, root, effect, reduced_motion, replace_once):
