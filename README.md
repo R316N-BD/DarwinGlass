@@ -53,7 +53,9 @@ The installation uses the existing account and fetches pinned revisions from Git
 | `--fonts` | Download Inter and JetBrains Mono into `~/.local/share/fonts` (no sudo, OFL-licensed from google/fonts) and apply them. |
 | `--wallpapers-extra` | Add the MacOS-26 abstract wallpaper set to the Darwin Glass wallpaper folder. |
 | `--shell-theme` | Apply upstream MacTahoe to the GNOME overview, menus, and OSD via User Themes. |
-| `--app-theme tahoe` or `whitesur` | Choose MacTahoe or WhiteSur for GTK3 apps. |
+| `--app-theme tahoe` or `whitesur` | Choose MacTahoe or WhiteSur for GTK apps. |
+| `--flatpak-gtk` | Apply MacTahoe to GTK3 and GTK4 apps installed through Flatpak. Full enables this by default. Use `--no-flatpak-gtk` to skip it. |
+| `--qt-theme` | Add the matching theme for native Qt Widgets apps when Kvantum Manager is installed. Full enables this by default. Use `--no-qt-theme` to skip it. |
 | `--tray` | Surface app status icons in the top bar through a compatible AppIndicator extension. |
 | `--app-grid` | Organize a default GNOME app grid with installed apps and optional Utilities and Productivity folders. |
 | `--full` | Enable the Tahoe GTK3 preset, expanded modules, Spotlight, both widgets, status icons, app organization, cursor, fonts, wallpapers, rounded windows, and optional Tahoe Shell styling. |
@@ -75,6 +77,18 @@ python3 darwin-glass.py install --full
 Full pairs MacTahoe's GTK3 and GTK4 styling with the Golden Gate dock and Quick Settings, WhiteSur icons, and Darwin Glass Spotlight actions. It fetches prepared theme archives from a pinned MacTahoe revision. It reuses a compatible AppIndicator extension when installed and keeps the app folders and ordering you already configured. The **Darwin Glass Settings** app and **restore** action work with this preset.
 
 The optional MacTahoe Shell appearance reuses a compatible User Themes extension when available. The installer can also stage User Themes for GNOME 50 or the official 51.0 release for GNOME 51. The lock screen uses the user preset. [The GDM login appearance](#optional-ubuntu-login-screen) has its own install command.
+
+## App theme coverage
+
+| Apps | Full preset behavior |
+| --- | --- |
+| Native GTK | Applies MacTahoe GTK3 and GTK4 styling. Legacy GTK2 apps can also use the matching theme if their GTK2 engines are installed. |
+| Flatpak GTK | Copies light or dark theme assets into each installed app’s configuration directory. Existing GTK styles are loaded after the Darwin Glass imports. Reopen the apps to apply the theme. Reinstall the preset to include apps added later. |
+| Native Qt Widgets | Uses the MacTahoe Kvantum theme with the Kvantum plugin for the app’s Qt version. Install [Kvantum on Ubuntu](https://packages.ubuntu.com/stonking/qt-style-kvantum) before running Full, then log out and back in. If you already configured Qt styling, select **MacTahoe** or **MacTahoeDark** in Kvantum Manager. |
+| Firefox | Styles the toolbar in a selected profile. |
+| Apps with custom interfaces | Web pages, Electron apps, Qt Quick apps, and apps with a built-in appearance setting use their own colors and layouts. |
+
+Flatpak configuration is per app and uses the app’s existing configuration directory. Restore removes the managed files and imports while keeping later changes to user CSS.
 
 ## Expanded appearance
 
@@ -174,10 +188,11 @@ Log out and back in after removing. Removal restores the settings captured at in
 | Dock, panel, preferences, and shell blur | [Golden Gate GNOME](https://github.com/CarmiMbantu/golden-gate-gnome/tree/a3a40adef4248c96531d536d0f4a4415de767c2f) |
 | Refraction, widgets, Orbit menus, and optional launcher | [MacOS-26-Gnome pinned source](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d) and [Spotlight](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d/extensions/spotlight%40nin) |
 | Tahoe GTK3, GTK4, and Shell | [MacTahoe GTK by vinceliuice](https://github.com/vinceliuice/MacTahoe-gtk-theme/tree/1e45e19f510edb8cde18fa84d6cd5319f60b086b) |
+| Qt Widgets | [MacTahoe Kvantum by vinceliuice](https://github.com/vinceliuice/MacTahoe-kde/tree/cbf6a1f71b591d143184855d62f6272ce533e7c3/Kvantum/MacTahoe) |
 | User Themes for GNOME 51 | [GNOME Shell Extensions 51.0](https://github.com/GNOME/gnome-shell-extensions/tree/c981667a97cbd9ef3a743b00803467b843e65c85/extensions/user-theme) |
 | Standard GTK3 | [WhiteSur GTK](https://github.com/vinceliuice/WhiteSur-gtk-theme/tree/99247ecd219bdc1c7409baff062b4aafcf1102a7) |
 | Icons | [WhiteSur icons](https://github.com/vinceliuice/WhiteSur-icon-theme/tree/73d8040da51a9ed74e47c7366e7e9ff437601a5c) |
 | Cursor theme | [MacTahoe cursors](https://github.com/vinceliuice/MacTahoe-icon-theme/tree/839848b9a8a38a92a6936e30c4abe35cc6f2546d) (GPL-3.0) |
 | Fonts | [Inter](https://github.com/rsms/inter) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) via [google/fonts](https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4) (OFL-1.1) |
 
-The installer fetches upstream components from pinned revisions and preserves MacTahoe's license notice with the staged themes. Offline installs look for a checkout named `mactahoe` when using the theme and `user-themes` when staging User Themes for GNOME 51. The editable preview artwork is in [previews/source](previews/source). The artwork includes WhiteSur icons and the Golden Gate bridge mark. See the [WhiteSur authors](previews/WHITESUR-AUTHORS) and the [GPL 3.0 license for the included upstream artwork](previews/COPYING-GPL-3.0).
+The installer fetches upstream components from pinned revisions and preserves their license notices. Offline installs use the `mactahoe` checkout for GTK, `mactahoe-qt` for Kvantum, and `user-themes` when staging User Themes for GNOME 51. The editable preview artwork is in [previews/source](previews/source). The artwork includes WhiteSur icons and the Golden Gate bridge mark. See the [WhiteSur authors](previews/WHITESUR-AUTHORS) and the [GPL 3.0 license for the included upstream artwork](previews/COPYING-GPL-3.0).

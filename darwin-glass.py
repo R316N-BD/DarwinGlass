@@ -3,6 +3,7 @@
 from contextlib import ExitStack, contextmanager
 import argparse
 import ast
+import errno
 import fcntl
 import json
 import os
@@ -51,6 +52,8 @@ SOURCES = {
               [f"/extensions/{SPOTLIGHT}/"]),
     "mactahoe": ("vinceliuice/MacTahoe-gtk-theme", "1e45e19f510edb8cde18fa84d6cd5319f60b086b",
                  ["/release/MacTahoe-Dark.tar.xz", "/release/MacTahoe-Light.tar.xz", "/COPYING"]),
+    "mactahoe-qt": ("vinceliuice/MacTahoe-kde", "cbf6a1f71b591d143184855d62f6272ce533e7c3",
+                    ["/Kvantum/MacTahoe/", "/LICENSE"]),
     "user-themes": ("GNOME/gnome-shell-extensions", "c981667a97cbd9ef3a743b00803467b843e65c85",
                     ["/extensions/user-theme/", "/COPYING"]),
     "whitesur": ("vinceliuice/WhiteSur-gtk-theme", "99247ecd219bdc1c7409baff062b4aafcf1102a7",
@@ -396,6 +399,21 @@ def rollback(state, journal=JOURNAL, interrupted=False):
     journal.unlink()
 
 
+def publish_directory(staged, target):
+    try:
+        staged.rename(target)
+    except OSError as error:
+        if error.errno != errno.EXDEV:
+            raise
+        # A Flatpak's app data can live on a different filesystem than XDG_DATA_HOME.
+        with tempfile.TemporaryDirectory(prefix=".darwin-glass-", dir=target.parent) as work:
+            local = Path(work) / "theme"
+            shutil.copytree(staged, local, symlinks=True)
+            if os.path.lexists(target):
+                raise RuntimeError(f"Destination appeared during installation: {target}")
+            local.rename(target)
+
+
 def apply(args):
     for name, ok, detail, critical in check_environment():
         if ok or not critical:
@@ -449,7 +467,17 @@ def apply(args):
     build_user_themes_51 = match[1] == "51" and extras.USER_THEME in additions
     tahoe_extensions = [uuid for uuid in additions if uuid != extras.LOCK
                         and (uuid != extras.USER_THEME or not build_user_themes_51)]
-    use_mactahoe = args.app_theme == "tahoe" or args.expanded or use_shell_theme
+    flatpak_configs = extras.flatpak_configs(HOME, run) if args.flatpak_gtk else []
+    use_mactahoe = args.app_theme == "tahoe" or args.expanded or use_shell_theme or bool(flatpak_configs)
+    qt_theme = CONFIG / "Kvantum/MacTahoe"
+    install_qt_theme = False
+    if args.qt_theme:
+        if not shutil.which("kvantummanager"):
+            print("Kvantum Manager is required for the optional Qt app theme.")
+        elif qt_theme.parent.is_symlink() or os.path.lexists(qt_theme):
+            print(f"Preserving the existing Kvantum theme at {qt_theme}.")
+        else:
+            install_qt_theme = True
     dirs = [DATA / "themes" / theme, *(DATA / "icons" / name for name in icons),
             DATA / "darwin-glass", extensions / GG]
     if args.spotlight:
@@ -461,6 +489,9 @@ def apply(args):
         dirs.append(DATA / "icons" / extras.CURSOR_THEME)
     if use_shell_theme:
         dirs.append(DATA / "themes" / f"Tahoe-{color}")
+    dirs.extend(config / extras.FLATPAK_THEME_DIR for config in flatpak_configs)
+    if install_qt_theme:
+        dirs.append(qt_theme)
     for target in dirs:
         if os.path.lexists(target):
             raise RuntimeError(f"An existing installation occupies {target}. Preserve or move it before proceeding.")
@@ -474,6 +505,8 @@ def apply(args):
             planned.discard("user-themes")
         if not use_mactahoe:
             planned.discard("mactahoe")
+        if not install_qt_theme:
+            planned.discard("mactahoe-qt")
         if args.app_theme == "tahoe":
             planned.discard("whitesur")
         if not args.cursor:
@@ -523,7 +556,7 @@ def apply(args):
             mactahoe = source("mactahoe", staging, args.sources)
             releases = staging / "mactahoe-releases"
             releases.mkdir()
-            variants = ("Light", "Dark") if args.expanded else (color,)
+            variants = ("Light", "Dark") if args.expanded or flatpak_configs else (color,)
             for variant_name in variants:
                 run("tar", "-xJf", mactahoe / "release" / f"MacTahoe-{variant_name}.tar.xz",
                     "--no-same-owner", "--no-same-permissions", "-C", releases)
@@ -618,6 +651,21 @@ def apply(args):
             staged_paths.append(staged_theme_dir)
 
         files = []
+        if flatpak_configs:
+            flatpak_theme = staging / "flatpak-theme"
+            extras.stage_flatpak_gtk(flatpak_theme, releases, ROOT / "appearance", license_file, args)
+            for index, config in enumerate(flatpak_configs):
+                destination = staging / f"flatpak-theme-{index}"
+                shutil.copytree(flatpak_theme, destination, symlinks=True)
+                staged_paths.append(destination)
+                extras.prepare_flatpak_gtk(files, config, args.light)
+        if install_qt_theme:
+            qt_source = source("mactahoe-qt", staging, args.sources)
+            staged_qt = staging / "staged-kvantum"
+            shutil.copytree(qt_source / "Kvantum/MacTahoe", staged_qt)
+            shutil.copy2(qt_source / "LICENSE", staged_qt / "LICENSE")
+            staged_paths.append(staged_qt)
+            extras.prepare_qt_theme(files, CONFIG, args.light)
         if args.fonts:
             fonts_source = source("fonts", staging, args.sources)
             for relative in extras.FONT_FILES + extras.FONT_LICENSES:
@@ -678,7 +726,7 @@ def apply(args):
                 save(state)
                 if os.path.lexists(target):
                     raise RuntimeError(f"Destination appeared during installation: {target}")
-                staged.rename(target)
+                publish_directory(staged, target)
             for change in files:
                 target = Path(change["path"])
                 current, mode = extras.capture_file(target)
@@ -714,6 +762,8 @@ def apply(args):
     if args.spotlight:
         print("Open Spotlight from the top-bar search button or with Ctrl+Space.")
         print("Type > in Spotlight for actions, or >wifi to open Wi-Fi settings.")
+    if flatpak_configs:
+        print(f"GTK themes staged for {len(flatpak_configs)} Flatpak apps. Reopen the apps to apply them.")
     if firefox:
         print("Restart Firefox to load its Darwin Glass toolbar.")
     if args.widgets:
@@ -780,6 +830,7 @@ def setup(journal):
                               firefox_profile=None, rounded_corners=rounded, cursor=details,
                               fonts=details, wallpapers_extra=details, shell_theme=details,
                               app_theme="tahoe" if preset == "full" else "whitesur",
+                              flatpak_gtk=preset == "full", qt_theme=preset == "full",
                               tray=preset == "full", app_grid=preset == "full", dry_run=False))
 
 
@@ -838,7 +889,11 @@ def main():
     install.add_argument("--shell-theme", action="store_true",
                          help="apply the upstream MacTahoe shell theme (overview, menus, OSD)")
     install.add_argument("--app-theme", choices=("tahoe", "whitesur"),
-                         help="choose the GTK3 application style")
+                         help="choose the GTK application style")
+    install.add_argument("--flatpak-gtk", action=argparse.BooleanOptionalAction, default=None,
+                         help="apply MacTahoe GTK styling to installed Flatpak apps")
+    install.add_argument("--qt-theme", action=argparse.BooleanOptionalAction, default=None,
+                         help="stage the MacTahoe Qt Widgets theme when Kvantum Manager is installed")
     install.add_argument("--tray", action="store_true", help="show app status icons in the Darwin Glass panel")
     install.add_argument("--app-grid", action="store_true", help="organize a default GNOME app grid")
     install.add_argument("--full", action="store_true",
@@ -864,6 +919,10 @@ def main():
         args.app_grid = True
     if args.action == "install" and args.app_theme is None:
         args.app_theme = "tahoe" if args.full else "whitesur"
+    if args.action == "install" and args.flatpak_gtk is None:
+        args.flatpak_gtk = args.full
+    if args.action == "install" and args.qt_theme is None:
+        args.qt_theme = args.full
     if os.geteuid() == 0:
         parser.error("Run as your desktop user without sudo.")
     try:

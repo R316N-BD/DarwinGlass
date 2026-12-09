@@ -14,11 +14,13 @@ Network tests are skipped automatically when GitHub is unreachable.
 import ast
 import contextlib
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import urllib.request
 from pathlib import Path
 
@@ -160,7 +162,7 @@ class TestVisualCompleteness(unittest.TestCase):
     """Source pins and wiring for the Full preset."""
 
     def test_new_sources_pinned(self):
-        for name in ("cursors", "fonts", "mactahoe", "user-themes"):
+        for name in ("cursors", "fonts", "mactahoe", "mactahoe-qt", "user-themes"):
             self.assertIn(name, cg.SOURCES)
             slug, revision, patterns = cg.SOURCES[name]
             self.assertRegex(revision, r"^[0-9a-f]{40}$", name)
@@ -190,7 +192,7 @@ class TestVisualCompleteness(unittest.TestCase):
         block = src[src.index('if getattr(args, "full", False)'):]
         block = block[:block.index("\n    if os.geteuid")]
         for field in ("spotlight", "widgets", "expanded", "rounded_corners",
-                      "cursor", "fonts", "wallpapers_extra", "shell_theme"):
+                      "cursor", "fonts", "wallpapers_extra", "shell_theme", "flatpak_gtk", "qt_theme"):
             self.assertIn(f"args.{field}", block)
 
     def test_setup_namespace_defines_every_apply_attr(self):
@@ -405,6 +407,52 @@ class AppearanceTests(unittest.TestCase):
 
 
 class TestCompletePreset(unittest.TestCase):
+    def test_flatpak_config_uses_sandbox_relative_imports_and_restores_user_css(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            config = home / ".var/app/org.example.Drawing/config"
+            existing = config / "gtk-4.0/gtk.css"
+            existing.parent.mkdir(parents=True)
+            existing.write_bytes(b"/* user preferences */\n")
+            linked = home / ".var/app/org.example.Linked"
+            linked.symlink_to(config.parent, target_is_directory=True)
+            with mock.patch.object(cg.extras.shutil, "which", return_value="/usr/bin/flatpak"):
+                configs = cg.extras.flatpak_configs(home, lambda *args, **kwargs:
+                    "org.example.Drawing\norg.example.Drawing\norg.example.Linked\n../invalid\n")
+            self.assertEqual(configs, [config])
+
+            changes = []
+            cg.extras.prepare_flatpak_gtk(changes, config, light=True)
+            self.assertEqual(len(changes), 4)
+            self.assertFalse((config / "gtk-3.0").exists())
+            for record in changes:
+                cg.extras.atomic_write(Path(record["path"]), record["data"], record["mode"])
+            self.assertIn(b'../darwin-glass-theme/gtk-4.0/Light/gtk.css', existing.read_bytes())
+            self.assertIn(b'../darwin-glass-theme/gtk-3.0/Dark/gtk.css',
+                          (config / "gtk-3.0/gtk-dark.css").read_bytes())
+            with existing.open("ab") as stream:
+                stream.write(b"/* changed after install */\n")
+            cg.extras.restore_files(changes)
+            self.assertEqual(existing.read_bytes(), b"/* user preferences */\n/* changed after install */\n")
+            self.assertFalse((config / "gtk-3.0/gtk-dark.css").exists())
+
+    def test_qt_theme_preserves_existing_kvantum_selection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory)
+            settings = config / "Kvantum/kvantum.kvconfig"
+            with mock.patch.dict(os.environ, {"QT_STYLE_OVERRIDE": ""}):
+                changes = []
+                cg.extras.prepare_qt_theme(changes, config, light=False)
+                self.assertEqual([record["data"] for record in changes],
+                                 [b"[General]\ntheme=MacTahoeDark\n", b"QT_STYLE_OVERRIDE=kvantum\n"])
+
+                settings.parent.mkdir()
+                settings.write_bytes(b"[General]\ntheme=MyTheme\n")
+                changes = []
+                cg.extras.prepare_qt_theme(changes, config, light=True)
+                self.assertEqual(changes, [])
+                self.assertEqual(settings.read_bytes(), b"[General]\ntheme=MyTheme\n")
+
     def test_mactahoe_staging_keeps_variant_assets_and_license(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
