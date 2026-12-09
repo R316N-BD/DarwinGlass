@@ -47,8 +47,19 @@ export function attachTilt(trigger, surface) {
 }
 
 export function dockFinish(effect, tint, opacity) {
-    if (effect === 'glass' || opacity <= 0.01)
+    if (opacity <= 0.01)
         return '';
+
+    if (effect === 'glass') {
+        const edge = (0.56 * opacity).toFixed(2);
+        const halo = (0.24 * opacity).toFixed(2);
+        return `border-top-color: rgba(216, 176, 255, ${edge}); ` +
+            `border-left-color: rgba(244, 155, 189, ${edge}); ` +
+            `border-right-color: rgba(255, 197, 146, ${edge}); ` +
+            `border-bottom-color: rgba(134, 211, 219, ${edge}); ` +
+            'box-shadow: 0 6px 8px rgba(10, 8, 17, 0.30), ' +
+            `0 0 12px rgba(187, 142, 255, ${halo}); `;
+    }
 
     const color = (highlight, strength) => {
         const rgb = tint.map((channel, i) => Math.round(channel + (highlight[i] - channel) * strength));
