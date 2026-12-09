@@ -23,16 +23,18 @@ git clone https://github.com/R316N-BD/DarwinGlass.git
 cd DarwinGlass
 ```
 
-Open the startup menu as your regular user:
+Open the clickable installer as your regular user:
 
 ```sh
-python3 darwin-glass.py
+python3 darwin-glass.py gui
 ```
 
 1. **Full install** sets up the desktop and uses sudo for missing Ubuntu packages and the supported GDM login theme.
 2. **Desktop only** applies the same desktop preset using your existing packages. This is the default choice and runs without sudo.
 
-Choose dark or light, a surface effect, and a color palette after picking an install type. Press Enter at **Colors** for the default iPhone-inspired palette and its original Tahoe-inspired alpine lake wallpaper. Type `ubuntu` for aubergine and orange, or `cyber` for an original midnight lake wallpaper with phosphor-green accents. Press `q` on the first menu to exit. On an existing installation, the menu offers status and restore. `python3 darwin-glass.py setup` opens the same menu.
+Choose an appearance, colors, surface effect, widgets, Spotlight, wallpaper, Flatpak and Qt themes, and the login screen (Full only) before clicking **Install**. Setup opens a terminal for installation progress and sudo prompts. On Ubuntu, the graphical chooser needs `python3-gi` and `gir1.2-gtk-4.0`. Full installs those packages when needed.
+
+Running `python3 darwin-glass.py` from an interactive GNOME terminal opens the same chooser when GTK is available. Use `python3 darwin-glass.py setup --terminal` for the text menu. For an existing installation, the graphical chooser offers **Open Appearance Settings** and **Restore previous desktop**.
 
 For a direct Full install, use:
 
@@ -56,8 +58,8 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 
 | Install option | Effect |
 | --- | --- |
-| `--spotlight` | Connect the top-bar search button to Spotlight and enable its desktop actions. Spotlight takes over GNOME’s overview search while active. Omit this option to keep native overview search. |
-| `--widgets clock`, `--widgets calendar`, or `--widgets both` | Install the optional desktop widgets with the selected cards visible. |
+| `--spotlight` / `--no-spotlight` | Enable Spotlight and its desktop actions, or keep native GNOME overview search. Full enables Spotlight by default. |
+| `--widgets clock`, `--widgets calendar`, `--widgets both`, or `--widgets none` | Select the Darwin Glass desktop cards. Full defaults to both cards. |
 | `--light` | Use the light variant of the selected theme and a pale glass dock. The default is dark. |
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
 | `--effect glass`, `tilt`, or `holographic` | Use glass with a soft edge glow, add beveled depth with pointer-responsive tilt, or use iridescent edges that change on hover and focus. Glass is the default. |
@@ -179,6 +181,7 @@ A non-administrative build test is available with `python3 darwin-greeter.py bui
 
 - **Search** opens Spotlight when installed, or GNOME Overview otherwise. Spotlight also opens with **Ctrl+Space** by default. Change the shortcut in its GNOME Extensions preferences.
 - **Quick Settings** puts Wi-Fi and Bluetooth side by side above aligned volume and brightness sliders. The tinted menu uses GNOME’s controls, including audio output and per-display options when available. The **Sharing** tile opens GNOME Settings → Sharing.
+- **Dock** starts visible along the bottom. Full includes a **Show Applications** button alongside favorites and running apps.
 - **Clock and calendar** display local time and the current month. Each card has its own switch under **GNOME Extensions → Darwin Glass Widgets → Preferences**.
 - **Spotlight actions** open GNOME settings and folders from the launcher. Type `>` for suggestions, then type an action and press **Enter** or click its result. Ordinary typing continues to search with GNOME's usual providers.
 

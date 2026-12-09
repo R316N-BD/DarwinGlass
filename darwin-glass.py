@@ -253,6 +253,7 @@ def integrate_panel(extension):
             } catch (e) {
                 this._logger?.warn(`Topbar search failed: ${e}`);""")
     extras.polish_quick_settings(extension, ROOT, replace_once)
+    extras.translate_panel_labels(path)
 
 
 def integrate_spotlight(path):
@@ -321,7 +322,8 @@ def settings(args, theme, icon, wallpaper):
         "dock-edge-margin": 12,
         "dock-radius": 26,
         "dock-magnification": 1.0 if gentle else 1.16,
-        "dock-dodge": True,
+        "dock-dodge": False,
+        "dock-autohide": False,
         "dock-indicator-style": "dot",
         "dock-liquid-glass": True,
         "dock-liquid-glass-color": extras.ACCENTS[args.accent][2 if args.light else 1],
@@ -930,10 +932,20 @@ def open_settings():
                   wallpaper)
 
 
+def open_setup_gui():
+    from darwin_setup_gui import launch_setup
+
+    def read_state():
+        with locked_journal() as journal:
+            return json.loads(journal.read_text()) if journal.is_file() else None
+
+    return launch_setup(ROOT / "darwin-glass.py", read_state)
+
+
 def install_options(args):
     if args.full:
-        args.spotlight = True
-        args.widgets = "both"
+        if args.widgets is None:
+            args.widgets = "both"
         args.expanded = True
         args.rounded_corners = True
         args.cursor = True
@@ -942,6 +954,10 @@ def install_options(args):
         args.shell_theme = True
         args.tray = True
         args.app_grid = True
+    if args.spotlight is None:
+        args.spotlight = args.full
+    if args.widgets == "none":
+        args.widgets = None
     if args.app_theme is None:
         args.app_theme = "tahoe" if args.full else "whitesur"
     if args.accent is None:
@@ -966,8 +982,9 @@ def main(argv=None):
     install.add_argument("--palette", choices=tuple(PALETTES), default="iphone",
                          help="choose iPhone-inspired, Ubuntu, or Cyber colors")
     install.add_argument("--keep-wallpaper", action="store_true", help="keep the current desktop wallpaper")
-    install.add_argument("--spotlight", action="store_true", help="use Tahoe's Spotlight instead of overview search")
-    install.add_argument("--widgets", choices=("clock", "calendar", "both"),
+    install.add_argument("--spotlight", action=argparse.BooleanOptionalAction, default=None,
+                         help="use Tahoe's Spotlight instead of overview search")
+    install.add_argument("--widgets", choices=("clock", "calendar", "both", "none"),
                          help="add optional desktop widgets with independent toggles")
     install.add_argument("--expanded", action="store_true",
                          help="add GTK4, browser, launcher, menu, lock screen, and desktop extras")
@@ -1009,12 +1026,15 @@ def main(argv=None):
                          help="show the planned changes without applying them")
     actions.add_parser("doctor", help="check this system for Darwin Glass compatibility")
     actions.add_parser("settings", help="open the graphical appearance settings")
-    actions.add_parser("setup", help="choose a preset or restore your desktop using a menu")
+    setup_parser = actions.add_parser("setup", help="choose a preset or restore your desktop")
+    setup_parser.add_argument("--terminal", action="store_true", help="open the text setup menu")
+    actions.add_parser("gui", help="open the graphical installer")
     actions.add_parser("remove", help="restore previous settings and remove installed assets")
     actions.add_parser("status", help="show the installation state")
     args = parser.parse_args(argv)
     if args.action is None:
         args.action = "setup"
+        args.terminal = False
     elif args.action == "install":
         install_options(args)
     if os.geteuid() == 0:
@@ -1022,6 +1042,14 @@ def main(argv=None):
     try:
         if args.action == "settings":
             return open_settings()
+        if args.action == "gui" or (args.action == "setup" and not args.terminal and sys.stdin.isatty()):
+            from darwin_setup_gui import GuiUnavailable
+            try:
+                return open_setup_gui()
+            except GuiUnavailable as error:
+                if args.action == "gui":
+                    raise
+                print(error)
         if args.action == "install" and args.dry_run:
             apply(args)
             return 0

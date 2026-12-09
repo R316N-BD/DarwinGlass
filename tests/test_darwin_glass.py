@@ -39,6 +39,7 @@ GG_SCHEMA_URL = (
 sys.path.insert(0, str(ROOT))
 import importlib.util
 from darwin_preferences import GG, GLASS_OPACITY_KEYS, Preferences, WIDGETS, recover
+from darwin_setup_gui import install_arguments, terminal_command
 spec = importlib.util.spec_from_file_location("darwin_glass", INSTALLER)
 cg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cg)
@@ -233,6 +234,47 @@ class TestVisualCompleteness(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(cg.main([]), 0)
             apply.assert_not_called()
+
+    def test_graphical_choices_keep_disabled_components_disabled(self):
+        cli = install_arguments("desktop", "light", "cyber", "tilt", "none",
+                                spotlight=False, keep_wallpaper=True, reduced_motion=True,
+                                flatpak=False, qt=False, greeter=False)
+        with mock.patch.object(cg, "apply") as apply:
+            self.assertEqual(cg.main([*cli, "--dry-run"]), 0)
+        args = apply.call_args.args[0]
+        self.assertFalse(args.system)
+        self.assertFalse(args.spotlight)
+        self.assertFalse(args.flatpak_gtk)
+        self.assertFalse(args.qt_theme)
+        self.assertFalse(args.greeter)
+        self.assertIsNone(args.widgets)
+        self.assertTrue(args.keep_wallpaper)
+        self.assertTrue(args.reduced_motion)
+        self.assertTrue(args.light)
+        self.assertEqual(args.palette, "cyber")
+        self.assertEqual(args.effect, "tilt")
+
+    def test_graphical_setup_launches_without_taking_installer_lock(self):
+        with mock.patch.object(cg, "open_setup_gui", return_value=0) as launch, \
+             mock.patch.object(cg, "locked_journal") as lock:
+            self.assertEqual(cg.main(["gui"]), 0)
+        launch.assert_called_once_with()
+        lock.assert_not_called()
+
+    def test_graphical_launch_keeps_paths_as_terminal_arguments(self):
+        script = Path("/some folder/darwin-glass.py")
+        with mock.patch("darwin_setup_gui.shutil.which",
+                        side_effect=lambda name: "/usr/bin/ptyxis" if name == "ptyxis" else None):
+            command = terminal_command(script, ["install", "--full"])
+        self.assertEqual(command[:3], ["/usr/bin/ptyxis", "--new-window", "--"])
+        self.assertEqual(command[-3:], [str(script), "install", "--full"])
+
+    def test_golden_gate_panel_labels_use_english(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "topbar.js"
+            path.write_text("add('Réglages Wi-Fi'); add('Verrouiller'); add(`À propos de ${name}`);")
+            cg.extras.translate_panel_labels(path)
+            self.assertEqual(path.read_text(), "add('Wi-Fi Settings'); add('Lock Screen'); add(`About ${name}`);")
 
 
 class TestNewFeatures(unittest.TestCase):
