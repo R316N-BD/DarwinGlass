@@ -75,7 +75,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--firefox-profile PATH` | Style the selected Firefox profile. Can also be set on a standard install. |
 | `--rounded-corners` | Round application window corners (25px, includes libadwaita apps). The bundled extension declares GNOME 48–50 and is skipped on 51. |
 | `--cursor` | Install the macOS Tahoe-style dark cursor theme (MacTahoe cursors, pinned revision). |
-| `--fonts` | Download Inter and JetBrains Mono into `~/.local/share/fonts` (no sudo, OFL-licensed from google/fonts) and apply them. |
+| `--fonts` | Install OFL-licensed Inter and JetBrains Mono in your user font folder. Inter is applied to the desktop. You can select JetBrains Mono in your terminal preferences. |
 | `--wallpapers-extra` | Add the MacOS-26 abstract wallpaper set to the Darwin Glass wallpaper folder. |
 | `--shell-theme` | Apply upstream MacTahoe to the GNOME overview, menus, and OSD via User Themes. |
 | `--app-theme tahoe` or `whitesur` | Choose MacTahoe or WhiteSur for GTK apps. |
@@ -142,7 +142,7 @@ python3 darwin-glass.py install --expanded --spotlight --widgets both --accent o
 | --- | --- |
 | Firefox | Adds a compact Darwin Glass toolbar, rounded address bar, and light and dark tab styling. If a single default Firefox profile is found, it is selected automatically. Pass `--firefox-profile` for a specific regular, Snap, or Flatpak profile. Firefox shows the change after restart. |
 | GTK4 and libadwaita | Uses upstream MacTahoe with the chosen Darwin Glass accent. The installer adds managed imports to the user's GTK configuration. `--controls standard` switches the GTK4 header buttons to a neutral appearance. |
-| Typography | Applies the open fonts Inter and JetBrains Mono when installed. On Ubuntu the packages are `fonts-inter` and `fonts-jetbrains-mono`. |
+| Typography | Applies Inter when available and makes JetBrains Mono available for manual selection. On Ubuntu the packages are `fonts-inter` and `fonts-jetbrains-mono`. |
 | Dock and app grid | Both docks include the Darwin Glass Show Applications icon. Expanded orders common installed apps first in GNOME's app grid. |
 | Snap and AppImage icons | Applies per-user overrides for detected Obsidian, GitHub Desktop, Wireshark, Liner, and LibreOffice entries that have matching icons. AppImages need an existing desktop entry. |
 | Lock screen | Styles the native GNOME lock-screen clock and surfaces with Darwin Glass colors. GNOME handles unlocking. |

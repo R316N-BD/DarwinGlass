@@ -442,6 +442,27 @@ class TestRollbackMerge(unittest.TestCase):
                 cg.rollback(state, journal=journal)
         self.assertEqual(written[key], "'Yaru'")
 
+    def test_rollback_restores_font_settings_before_removing_fonts_and_refreshing_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            journal = root / "installation.json"
+            journal.write_text("{}")
+            key = cg.DESKTOP + "interface/monospace-font-name"
+            record = {"path": str(root / "fonts" / "JetBrainsMono[wght].ttf")}
+            state = {"paths": [], "files": [record], "keys": {
+                key: {"before": "'Monospace 11'", "applied": "'JetBrains Mono 11'"},
+            }}
+            events = []
+            with mock.patch.object(cg, "DATA", root), \
+                 mock.patch.object(cg, "read_key", side_effect=lambda setting: state["keys"].get(setting, {}).get("applied")), \
+                 mock.patch.object(cg, "write_key", side_effect=lambda *args: events.append(args)), \
+                 mock.patch.object(cg.extras, "restore_files", side_effect=lambda files: events.extend(files)), \
+                 mock.patch.object(cg.shutil, "which", return_value="/usr/bin/fc-cache"), \
+                 mock.patch.object(cg, "run", side_effect=lambda *args: events.append(args)):
+                cg.rollback(state, journal=journal)
+            self.assertEqual(events, [(key, "'Monospace 11'"), record, ("fc-cache", "-f", str(root / "fonts"))])
+            self.assertNotIn(key, cg.extras.FONT_SETTINGS)
+
     def test_wallpaper_rollback_clears_owned_uris_and_keeps_a_personal_wallpaper(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

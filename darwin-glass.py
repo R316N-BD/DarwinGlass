@@ -533,7 +533,10 @@ def rollback(state, journal=JOURNAL, interrupted=False):
         extras.require_closed_firefox(Path(firefox["profile"]))
     if state.get("greeter") and (not interrupted or system.greeter_status(run, state["owner"]) == "owned"):
         system.change_greeter("remove", state["owner"])
-    extras.restore_files(state.get("files", ()))
+    files = state.get("files", ())
+    fonts = DATA / "fonts"
+    font_records = [record for record in files if Path(record["path"]).parent == fonts]
+    extras.restore_files([record for record in files if Path(record["path"]).parent != fonts])
     if firefox and not interrupted:
         extras.restore_firefox_preference(firefox)
     for key, record in reversed(list(state["keys"].items())):
@@ -554,6 +557,13 @@ def rollback(state, journal=JOURNAL, interrupted=False):
                 write_key(key, variant(items))
         else:
             print(f"Kept later change to {key}")
+    # A running terminal must receive its original font setting before theme fonts disappear.
+    extras.restore_files(font_records)
+    if font_records and shutil.which("fc-cache"):
+        try:
+            run("fc-cache", "-f", str(fonts))
+        except subprocess.CalledProcessError:
+            print("Could not refresh the font cache. Reopen the terminal after logging in again.")
     owned_paths = []
     for name in reversed(state["paths"]):
         target = Path(name)
