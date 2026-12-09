@@ -61,7 +61,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | Install option | Effect |
 | --- | --- |
 | `--spotlight` / `--no-spotlight` | Enable Spotlight and its desktop actions, or keep native GNOME overview search. Full enables Spotlight by default. |
-| `--widgets clock`, `--widgets calendar`, `--widgets both`, or `--widgets none` | Select the Darwin Glass desktop cards. Full defaults to both cards. |
+| `--widgets clock`, `--widgets calendar`, `--widgets both`, or `--widgets none` | Select the Darwin Glass desktop cards. Full defaults to both cards. Choose `none` to turn off all Darwin Glass desktop widgets, including Timer and Music. |
 | `--light` | Use the light variant of the selected theme and a pale glass dock. The default is dark. |
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
 | `--dock auto` or `--dock golden-gate` | Automatic uses the Tahoe dock on GNOME 48–50 and switches to Golden Gate if the Tahoe dock fails to render. On GNOME 51 it installs Golden Gate. |

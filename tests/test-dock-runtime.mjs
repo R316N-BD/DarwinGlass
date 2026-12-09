@@ -133,3 +133,38 @@ test('dock effects produce glow and changing holographic reflections, and tilt r
     assert.equal(Math.abs(renderer.rotation_angle_x), 0);
     assert.equal(renderer.rotation_angle_y, 0);
 });
+
+test('folder shortcuts use configured XDG locations and escape desktop entry field codes', () => {
+    const GLib = {
+        get_user_special_dir: dir => dir === 'download' ? '/home/demo/My downloads % café' : null,
+        get_home_dir: () => '/home/demo',
+        build_filenamev: tokens => tokens.join('/'),
+        uri_escape_string: value => value.split('/').map(encodeURIComponent).join('/'),
+    };
+    const {folderLauncher, specialFolder} = load('tahoe-dock-options.js', 'folderLauncher, specialFolder', {GLib});
+    const downloads = specialFolder('download', 'Downloads');
+    assert.equal(downloads, '/home/demo/My downloads % café');
+    assert.equal(folderLauncher(downloads), 'gio open file:///home/demo/My%%20downloads%%20%%25%%20caf%%C3%%A9');
+    assert.equal(specialFolder('documents', 'Documents'), '/home/demo/Documents');
+});
+
+test('configured docks use their requested monitor without duplicating on repeated updates', () => {
+    const {syncMonitorDocks} = load('tahoe-dock-options.js', 'syncMonitorDocks', {GLib: {}});
+    const monitorA = {x: 0, y: 0, index: 0};
+    const monitorB = {x: 1920, y: 0, index: 1};
+    const configured = {monitor: {x: 1920, y: 0}};
+    const ext = {
+        docks: [],
+        destroyDocks() { this.docks = []; },
+        createDock(index, config) { this.docks.push({_monitorIndex: index, _config: config}); },
+    };
+    syncMonitorDocks(ext, [monitorA, monitorB], [configured]);
+    assert.deepEqual(ext.docks, [{_monitorIndex: 1, _config: configured}]);
+    const firstDock = ext.docks[0];
+    syncMonitorDocks(ext, [monitorA, monitorB], [configured]);
+    assert.equal(ext.docks[0], firstDock);
+    syncMonitorDocks(ext, [monitorA], [configured]);
+    assert.deepEqual(ext.docks, [{_monitorIndex: null, _config: null}]);
+    syncMonitorDocks(ext, [monitorA, monitorB], [configured]);
+    assert.deepEqual(ext.docks, [{_monitorIndex: 1, _config: configured}]);
+});

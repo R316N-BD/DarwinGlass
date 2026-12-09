@@ -575,7 +575,7 @@ def stage_dock_watchdog(extension, root, uuid, replace_once):
 
 
 def stage_tahoe_dock_effects(extension, root, effect, reduced_motion, replace_once):
-    for name in ("surface-effects.js", "tahoe-dock-health.js"):
+    for name in ("surface-effects.js", "tahoe-dock-health.js", "tahoe-dock-options.js"):
         shutil.copy2(root / "integrations" / name, extension / f"darwin-{name}")
     extension_js = extension / "extension.js"
     for path in (extension_js, extension / "prefs.js"):
@@ -584,6 +584,7 @@ def stage_tahoe_dock_effects(extension, root, effect, reduced_motion, replace_on
     replace_once(extension_js, "export default class Dash2DockLiteExt extends Extension {",
                  """import {dockFinish} from './darwin-surface-effects.js';
 import {tahoeDockHealth} from './darwin-tahoe-dock-health.js';
+import {syncMonitorDocks} from './darwin-tahoe-dock-options.js';
 
 export default class Dash2DockLiteExt extends Extension {
   darwinDockReady() {
@@ -593,6 +594,11 @@ export default class Dash2DockLiteExt extends Extension {
   darwinSuspendDock() {
     tahoeDockHealth.suspend(this);
   }""")
+    replace_once(extension_js, "  createDock() {\n    let d = new Dock({ extension: this });",
+                 """  createDock(monitorIndex = null, config = null) {
+    const d = new Dock({ extension: this });
+    if (monitorIndex !== null) d._monitorIndex = monitorIndex;
+    if (config) d._config = config;""")
     replace_once(extension_js, "  enable() {",
                  """  enable() {
     this.darwinDockFailed = false;
@@ -607,6 +613,45 @@ export default class Dash2DockLiteExt extends Extension {
                  """  createTheDocks() {
     if (this.darwinDockSuspended) return;
 """)
+    source = extension_js.read_text()
+    start = source.index("    if (this._config.docks) {")
+    stop = source.index("    // only one dock", start)
+    replace_once(extension_js, source[start:stop],
+                 """    if (Array.isArray(this._config?.docks)) {
+      syncMonitorDocks(this, Main.layoutManager.monitors, this._config.docks);
+      return;
+    }
+
+""")
+    replace_once(extension_js, """      if (count != this.docks.length) {
+        this.destroyDocks();
+      }
+
+      for (let i = 0; i < count; i++) {
+        let d = this.createDock();
+        d._monitorIndex = i;
+      }""",
+                 """      if (count === this.docks.length) return;
+      this.destroyDocks();
+      for (let i = 0; i < count; i++) {
+        this.createDock(i);
+      }""")
+    replace_once(extension_js, "    this.docks = [];\n  }\n\n  recreateAllDocks",
+                 "    this.docks = [];\n    this.listeners = [this.services];\n  }\n\n  recreateAllDocks")
+    replace_once(extension_js, "    this._loadConfig();", "    const configLoaded = this._loadConfig();")
+    replace_once(extension_js, """    this._loTimer.runOnce(() => {
+      this.startUp();
+    }, 250);""",
+                 """    const startupTimer = this._loTimer;
+    configLoaded.catch(error => console.warn('Darwin Glass could not load Tahoe dock settings:', error))
+      .then(() => {
+        if (this._loTimer === startupTimer && !this.darwinDockSuspended)
+          startupTimer.runOnce(() => this.startUp(), 250);
+      });""")
+    replace_once(extension_js, "        this._config = JSON.parse(contents);",
+                 """        const config = JSON.parse(contents);
+        if (config && typeof config === 'object' && !Array.isArray(config))
+          this._config = config;""")
     replace_once(extension_js, "  _onOverviewShowing() {",
                  """  _onOverviewShowing() {
     if (this.darwinDockSuspended) return;""")
@@ -632,6 +677,9 @@ export default class Dash2DockLiteExt extends Extension {
         this._darwinHoverStyle = base + dockFinish('holographic', colors, opacity, true);
     }}""")
     dock_js = extension / "dock.js"
+    replace_once(dock_js, "      this._monitorIndex = this.extension._queryDisplay(this._monitorIndex);",
+                 """      if (!this._config)
+        this._monitorIndex = this.extension._queryDisplay(this._monitorIndex);""")
     replace_once(dock_js, "      this.animator.animate(dt);",
                  """      if (this.extension.darwinDockFailed) return;
       try {
@@ -655,6 +703,33 @@ export default class Dash2DockLiteExt extends Extension {
                      """        let renderer = icon._renderer;
         tiltDockIcon(renderer, icon, pointer, nearestIcon === icon &&
           St.Settings.get().enable_animations);""")
+    stage_tahoe_launchers(extension / "services.js", replace_once)
+
+
+def stage_tahoe_launchers(path, replace_once):
+    replace_once(path, "import GLib from 'gi://GLib';",
+                 "import GLib from 'gi://GLib';\n"
+                 "import {folderLauncher, specialFolder} from './darwin-tahoe-dock-options.js';")
+    source = path.read_text()
+    start = source.index("    let open_app", source.index("  setupTrashIcon() {"))
+    stop = source.index("    let content =", start)
+    replace_once(path, source[start:stop],
+                 "    const open_app = 'gio open';\n    const trash_action = 'gio trash --empty';\n\n")
+    replace_once(path, "Exec=${trash_action}\\nTerminal=true\\n", "Exec=${trash_action}\\n")
+    replace_once(path, "    let extension_path = this.extension.path;\n    let appname = `trash-dash2dock-lite.desktop`;",
+                 "    let appname = `trash-dash2dock-lite.desktop`;")
+    replace_once(path, "    // expand\n    let full_path = Gio.file_new_for_path(path).get_path();\n"
+                 "    let extension_path = this.extension.path;\n", "")
+    replace_once(path, "    // let open_app = 'xdg-open';\n    let open_app = 'nautilus --select';\n\n", "")
+    replace_once(path, "Exec=${open_app} ${full_path}", "Exec=${folderLauncher(path)}")
+    for name, directory in (("Downloads", "DOWNLOAD"), ("Documents", "DOCUMENTS")):
+        replace_once(path, f"      '{name}'\n    );",
+                     f"      specialFolder(GLib.UserDirectory.DIRECTORY_{directory}, '{name}')\n    );")
+    apps = path.parent / "apps"
+    replace_once(apps / "empty-trash.sh", "rm -rf ~/.local/share/Trash/*", "exec gio trash --empty")
+    replace_once(apps / "trash-dash2dock-lite.desktop",
+                 "Exec={extension_path}/dash2dock-lite@icedman.github.com/apps/empty-trash.sh\nTerminal=true",
+                 "Exec=gio trash --empty")
 
 
 def translate_panel_labels(path):

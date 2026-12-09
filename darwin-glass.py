@@ -412,6 +412,8 @@ def extension_lists(args, additions, reuse=()):
         suspend.append("search-light@icedman.github.com")
     if args.widgets:
         activate.append(WIDGETS)
+    if args.disable_widgets:
+        suspend.extend((WIDGETS, extras.GLASS_WIDGETS))
     if args.widgets or extras.GLASS_WIDGETS in additions:
         suspend.append("ding@rastersoft.com")
     activate.extend((*additions, *reuse))
@@ -630,10 +632,11 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         additions.append(extras.ORBIT)
         if not args.reduced_motion:
             additions.append(extras.BLUR)
-            if shell_version in {"48", "49", "50"}:
-                additions.append(extras.GLASS_WIDGETS)
-            else:
-                print("The enhanced widget bundle declares GNOME 48–50. Darwin Glass widgets remain available.")
+            if not args.disable_widgets:
+                if shell_version in {"48", "49", "50"}:
+                    additions.append(extras.GLASS_WIDGETS)
+                else:
+                    print("The enhanced widget bundle declares GNOME 48–50. Darwin Glass widgets remain available.")
     if args.rounded_corners:
         if shell_version in {"48", "49", "50"}:
             additions.append(extras.ROUNDED)
@@ -1101,7 +1104,8 @@ def install_options(args):
         args.app_grid = True
     if args.spotlight is None:
         args.spotlight = args.full
-    if args.widgets == "none":
+    args.disable_widgets = args.widgets == "none"
+    if args.disable_widgets:
         args.widgets = None
     if args.app_theme is None:
         args.app_theme = "tahoe" if args.full else "whitesur"
