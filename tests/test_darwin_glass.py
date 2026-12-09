@@ -426,6 +426,17 @@ class AppearanceTests(unittest.TestCase):
 
 
 class TestCompletePreset(unittest.TestCase):
+    def test_wallpaper_assets_match_the_greeter_for_each_palette(self):
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter = importlib.util.module_from_spec(greeter_spec)
+        greeter_spec.loader.exec_module(greeter)
+        for name, palette in cg.PALETTES.items():
+            with self.subTest(palette=name):
+                wallpaper = ROOT / "assets" / palette.wallpaper
+                self.assertTrue(wallpaper.is_file())
+                self.assertEqual(greeter.GREETER_PALETTES[name][0], palette.wallpaper)
+        self.assertEqual(cg.PALETTES["iphone"].wallpaper, "darwin-glass-tahoe.jpg")
+
     def test_palette_preserves_an_explicit_accent_override(self):
         with mock.patch.object(cg, "apply") as apply:
             self.assertEqual(cg.main(["install", "--full", "--palette", "ubuntu",

@@ -9,14 +9,16 @@ class Palette:
     accent_dark: str
     dark: str
     light: str
+    wallpaper: str
 
 
 PALETTES = {
-    "iphone": Palette("#095fc5", "#84baff", "#191b22", "#f2f4fa"),
-    "ubuntu": Palette("#ae3c15", "#ffa676", "#2c1024", "#faf1eb"),
+    "iphone": Palette("#095fc5", "#84baff", "#191b22", "#f2f4fa", "darwin-glass-tahoe.jpg"),
+    "ubuntu": Palette("#ae3c15", "#ffa676", "#2c1024", "#faf1eb", "darwin-glass-ubuntu.svg"),
+    "cyber": Palette("#17734b", "#79ecae", "#0d1b21", "#edf7f1", "darwin-glass-cyber.jpg"),
 }
 GNOME_ACCENTS = {
-    "iphone": "blue", "ubuntu": "orange", "ocean": "teal",
+    "iphone": "blue", "ubuntu": "orange", "cyber": "green", "ocean": "teal",
     "iris": "purple", "amber": "orange", "rose": "pink",
 }
 
