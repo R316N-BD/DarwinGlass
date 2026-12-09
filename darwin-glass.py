@@ -326,6 +326,7 @@ def stage_spotlight_effect(extension, effect):
 def settings(args, theme, icon, wallpaper, tahoe_dock=False):
     gentle = args.reduced_motion
     glass_opacity = 0.72 if gentle else 0.45
+    dock_opacity = 0.72 if gentle else 0.56
     values = {
         DESKTOP + "interface/gtk-theme": theme,
         DESKTOP + "interface/icon-theme": icon,
@@ -348,17 +349,17 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
         "topbar-blur-sigma": 0 if gentle else 30,
         "topbar-idle-label": "Desktop",
         "dock-position": "bottom",
-        "dock-icon-size": 44,
+        "dock-icon-size": 48,
         "dock-padding": 6,
-        "dock-edge-margin": 12,
-        "dock-radius": 26,
-        "dock-magnification": 1.0 if gentle else 1.16,
+        "dock-edge-margin": 14,
+        "dock-radius": 22,
+        "dock-magnification": 1.0 if gentle else 1.45,
         "dock-dodge": False,
         "dock-autohide": False,
         "dock-indicator-style": "dot",
         "dock-liquid-glass": True,
         "dock-liquid-glass-color": extras.ACCENTS[args.accent][2 if args.light else 1],
-        "dock-liquid-glass-alpha": glass_opacity,
+        "dock-liquid-glass-alpha": dock_opacity,
         "dock-liquid-glass-highlight": 0.38 if gentle else 0.60,
         "dock-liquid-glass-bounce": not gentle,
         "dock-blur-sigma": 0 if gentle else 16,
@@ -372,7 +373,7 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
     }.items()})
     if tahoe_dock:
         channels = rgb(extras.ACCENTS[args.accent][2 if args.light else 1])
-        tint = (*(channel / 255 for channel in channels), glass_opacity)
+        tint = (*(channel / 255 for channel in channels), dock_opacity)
         values.update({TAHOE_DOCK_SETTINGS + key: value for key, value in {
             "dock-location": 0,
             "panel-mode": False,
@@ -383,6 +384,8 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
             "trash-icon": True,
             "downloads-icon": True,
             "icon-size": 0.07575757575757576,
+            "icon-spacing": 0.18,
+            "icon-background-color": extras.RawVariant("(0.0, 0.0, 0.0, 0.0)"),
             "border-radius": 5.0,
             "dock-padding": 1.0,
             "edge-distance": 0.63636363636363646,
@@ -390,12 +393,18 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
             "border-thickness": 1,
             "border-color": extras.RawVariant("(1.0, 1.0, 1.0, 0.38)"),
             "running-indicator-style": 1,
+            "hide-labels": False,
+            "customize-label": True,
+            "label-border-radius": 6.0,
+            "label-border-thickness": 1,
+            "label-background-color": extras.RawVariant("(0.10, 0.12, 0.18, 0.94)"),
+            "label-border-color": extras.RawVariant("(1.0, 1.0, 1.0, 0.24)"),
             "blur-background": not gentle,
             "animate-icons-unmute": not gentle,
             "open-app-animation": not gentle,
-            "animation-magnify": 0.4,
-            "animation-rise": 0.4,
-            "animation-spread": 0.4,
+            "animation-magnify": 0.48,
+            "animation-rise": 0.50,
+            "animation-spread": 0.46,
             "lamp-app-animation": not gentle,
             "customize-topbar": False,
         }.items()})
@@ -872,9 +881,10 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         stage_extension(golden / "core/extension", staging / GG, shell_version, GG)
         integrate_panel(staging / GG)
         extras.stage_surface_effect(staging / GG, ROOT, args.effect, args.reduced_motion, replace_once)
+        extras.stage_golden_dock_interactions(staging / GG, ROOT, replace_once)
         extras.stage_panel_palette(staging / GG, palette, replace_once)
+        extras.expand_dock(staging / GG, ROOT / "appearance", replace_once)
         if args.expanded:
-            extras.expand_dock(staging / GG, ROOT / "appearance", replace_once)
             extras.expand_panel(staging / GG, replace_once)
         if args.tray:
             extras.keep_panel_tray(staging / GG, replace_once, expanded=args.expanded)

@@ -168,3 +168,20 @@ test('configured docks use their requested monitor without duplicating on repeat
     syncMonitorDocks(ext, [monitorA, monitorB], [configured]);
     assert.deepEqual(ext.docks, [{_monitorIndex: 1, _config: configured}]);
 });
+
+test('dock hover raises and separates nearby icons while keeping the wave centered', () => {
+    const {dockMagnification} = load('dock-magnification.js', 'dockMagnification');
+    const icons = dockMagnification([40, 90, 140, 190, 240], 140, 48, 1.45);
+    assert.equal(icons[2].scale, 1.45);
+    assert.ok(icons[2].lift > icons[1].lift);
+    assert.ok(icons[1].scale > icons[0].scale);
+    assert.ok(Math.abs(icons[2].spread) < 1e-10);
+    assert.ok(Math.abs(icons[1].spread + icons[3].spread) < 1e-10);
+    for (let i = 1; i < icons.length; i++) {
+        const visibleGap = 50 + icons[i].spread - icons[i - 1].spread;
+        const combinedHalfWidth = (icons[i].scale + icons[i - 1].scale) * 24;
+        assert.ok(visibleGap >= combinedHalfWidth);
+    }
+    const reduced = dockMagnification([40, 90], 43, 48, 1);
+    assert.deepEqual(reduced, [{scale: 1, spread: 0, lift: 0}, {scale: 1, spread: 0, lift: 0}]);
+});
