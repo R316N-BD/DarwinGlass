@@ -554,6 +554,43 @@ def expand_dock(extension, appearance, replace_once):
         for (const app of favs) {""")
 
 
+def translate_panel_labels(path):
+    labels = {
+        "Caméra": "Camera",
+        "Localisation": "Location",
+        "Partage": "Sharing",
+        "Accès récent": "Recent Access",
+        "Précédent": "Previous",
+        "Lecture / Pause": "Play / Pause",
+        "Suivant": "Next",
+        "Recopie d’écran": "Screen Mirroring",
+        "Organisation des fenêtres": "Window Layout",
+        "Concentration": "Do Not Disturb",
+        "Concentration — options": "Do Not Disturb Options",
+        "Désactivée": "Off",
+        "Activée": "On",
+        "Accessibilité": "Accessibility",
+        "Mode sombre": "Dark Mode",
+        "Bureau": "Desktop",
+        "À propos de ce système": "About This System",
+        "Réglages système": "System Settings",
+        "Verrouiller": "Lock Screen",
+        "Redémarrer": "Restart",
+        "Éteindre": "Power Off",
+        "À propos de ${name}": "About ${name}",
+        "Masquer": "Hide",
+        "Quitter": "Quit",
+        "Réglages Wi-Fi": "Wi-Fi Settings",
+        "Centre de contrôle": "Quick Settings",
+        "Réglages d'alimentation": "Power Settings",
+    }
+    source = path.read_text()
+    for french, english in labels.items():
+        for quote in ("'", '"', "`"):
+            source = source.replace(f"{quote}{french}{quote}", f"{quote}{english}{quote}")
+    path.write_text(source)
+
+
 def polish_quick_settings(extension, root, replace_once):
     path = extension / "modules/topbar.js"
 
