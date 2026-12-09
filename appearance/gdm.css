@@ -1,13 +1,57 @@
-/* Darwin Glass greeter — authentication and layout are supplied by GDM. */
+/* Darwin Glass greeter */
 #lockDialogGroup {
-  background-color: #102235;
+  background-color: @DARWIN_GREETER_BACKGROUND@;
   background-image: url("resource:///org/gnome/shell/theme/@DARWIN_GREETER_WALLPAPER@");
   background-repeat: no-repeat;
   background-position: center;
   background-size: cover;
 }
 
-.login-dialog .modal-dialog-button,
-.login-dialog .login-dialog-back-button {
-  border-radius: 14px;
+.login-dialog .login-dialog-user-list,
+.login-dialog .login-dialog-prompt-layout {
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  padding: 24px;
+  background-color: @DARWIN_GREETER_GLASS@;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.46);
+}
+
+.login-dialog .user-widget.vertical {
+  spacing: 14px;
+}
+
+.login-dialog .user-widget.vertical .user-icon {
+  icon-size: 92px;
+}
+
+.login-dialog .user-icon {
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.40);
+}
+
+.login-dialog .user-widget.vertical .user-widget-label {
+  font-weight: 600;
+  font-size: 1.45em;
+}
+
+.login-dialog .login-dialog-user-list .login-dialog-user-list-item,
+.login-dialog .login-dialog-prompt-entry,
+.login-dialog .login-dialog-button {
+  border-radius: 999px;
+}
+
+.login-dialog .login-dialog-prompt-entry {
+  padding: 8px 16px;
+  background-color: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: white;
+}
+
+.login-dialog .login-dialog-prompt-entry:focus {
+  border-color: @DARWIN_GREETER_FOCUS@;
+  box-shadow: inset 0 0 0 1px @DARWIN_GREETER_FOCUS@;
+}
+
+.login-dialog .login-dialog-button:focus {
+  box-shadow: inset 0 0 0 1px @DARWIN_GREETER_FOCUS@;
 }

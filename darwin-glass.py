@@ -551,7 +551,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
     icon = f"{icon_base}-{color.lower()}"
     icons = [icon_base, f"{icon_base}-light", f"{icon_base}-dark"]
     extensions = DATA / "gnome-shell/extensions"
-    additions = []
+    additions = [extras.LOCK]
     reuse = []
     search_dirs = extras.extension_dirs(DATA)
     if args.tray:
@@ -563,7 +563,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         else:
             print("The installed AppIndicator extension does not declare support for this GNOME version.")
     if args.expanded:
-        additions.extend((extras.LOCK, extras.ORBIT))
+        additions.append(extras.ORBIT)
         if not args.reduced_motion:
             additions.append(extras.BLUR)
             if shell_version in {"48", "49", "50"}:
@@ -764,6 +764,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 extension_source = root / "extensions" / extension_id
             stage_extension(extension_source, staging / extension_id, shell_version, extension_id)
             if extension_id == extras.LOCK:
+                shutil.copy2(assets / palette.wallpaper, staging / extension_id / palette.wallpaper)
                 extras.stage_shell_palette(staging / extension_id, palette, "lock")
             if extension_id == extras.ORBIT:
                 # Darwin Glass manages this actor and its cleanup.

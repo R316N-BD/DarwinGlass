@@ -102,9 +102,15 @@ def shell_css(palette, surface):
 """
     if surface == "lock":
         return f"""
-.unlock-dialog-clock {{ background-color: {rgba(dark, 0.64)}; }}
-.unlock-dialog-clock-time {{ color: {light}; }}
-.unlock-dialog-clock-date, .unlock-dialog-clock-hint {{ color: {palette.accent_dark}; }}
+.darwin-lock-wallpaper {{
+  background-color: {dark};
+  background-image: url("{palette.wallpaper}");
+}}
+.unlock-dialog-clock .unlock-dialog-clock-time,
+.unlock-dialog-clock .unlock-dialog-clock-date {{ color: {light}; }}
+.unlock-dialog-clock .unlock-dialog-clock-hint {{ color: {palette.accent_dark}; }}
+.unlock-dialog .login-dialog-prompt-layout {{ background-color: {rgba(dark, 0.94)}; }}
+.unlock-dialog .login-dialog-prompt-entry:focus {{ border-color: {palette.accent_dark}; }}
 """
     raise ValueError(f"Unknown palette surface: {surface}")
 
