@@ -224,6 +224,14 @@ def integrate_panel(path):
 
 
 def integrate_spotlight(path):
+    replace_once(path, "import {KeybindingManager} from './lib/core/keybinding.js';",
+                 """import {KeybindingManager} from './lib/core/keybinding.js';
+import {registerSpotlightActions} from './darwin-glass-actions.js';""")
+    replace_once(path, "        this._popup.stealOverviewSearch();", """        this._popup.stealOverviewSearch();
+        this._removeDarwinGlassActions = registerSpotlightActions(this._popup, this._popup._stealer.searchResults);""")
+    replace_once(path, "        this._popup.returnOverviewSearch();", """        this._removeDarwinGlassActions?.();
+        this._removeDarwinGlassActions = null;
+        this._popup.returnOverviewSearch();""")
     replace_once(path, """    _grabShortcut(accelerator) {
         this._keybindingManager.listenFor(accelerator, () => {
             if (this._popup.visible)
@@ -244,6 +252,7 @@ def integrate_spotlight(path):
     _grabShortcut(accelerator) {
         this._keybindingManager.listenFor(accelerator, () => this.toggleDarwinGlassSpotlight());
     }""")
+    shutil.copy2(ROOT / "integrations" / "spotlight-actions.js", path.with_name("darwin-glass-actions.js"))
 
 
 def settings(args, theme, icon, wallpaper):
@@ -651,6 +660,7 @@ def apply(args):
     print("Darwin Glass installed. Log out and back in to load the new Shell extensions.")
     if args.spotlight:
         print("Open Spotlight from the top-bar search button or with Ctrl+Space.")
+        print("Type > in Spotlight for actions, or >wifi to open Wi-Fi settings.")
     if firefox:
         print("Restart Firefox to load its Darwin Glass toolbar.")
     if args.widgets:

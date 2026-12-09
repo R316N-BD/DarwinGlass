@@ -38,7 +38,7 @@ The installation uses the existing account and fetches pinned revisions from Git
 
 | Install option | Effect |
 | --- | --- |
-| `--spotlight` | Connect the top-bar search button to Spotlight. Spotlight takes over GNOME’s overview search while active. Omit this option to keep native overview search. |
+| `--spotlight` | Connect the top-bar search button to Spotlight and enable its desktop actions. Spotlight takes over GNOME’s overview search while active. Omit this option to keep native overview search. |
 | `--widgets clock`, `--widgets calendar`, or `--widgets both` | Install the optional desktop widgets with the selected cards visible. |
 | `--light` | Use WhiteSur Light and a pale glass dock. The default uses WhiteSur Dark. |
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
@@ -132,6 +132,13 @@ A non-administrative build test is available with `python3 darwin-greeter.py bui
 - **Search** opens Spotlight when installed, or GNOME Overview otherwise. Spotlight also opens with **Ctrl+Space** by default. Change the shortcut in its GNOME Extensions preferences.
 - **Quick Settings** uses GNOME’s Wi-Fi and Bluetooth controls. The **Sharing** tile opens GNOME Settings → Sharing.
 - **Clock and calendar** display local time and the current month. Each card has its own switch under **GNOME Extensions → Darwin Glass Widgets → Preferences**.
+- **Spotlight actions** open GNOME settings and folders from the launcher. Type `>` for suggestions, then type an action and press **Enter** or click its result. Ordinary typing continues to search with GNOME's usual providers.
+
+| Spotlight query | Opens |
+| --- | --- |
+| `>wifi`, `>bluetooth`, `>sound`, `>display` | The matching GNOME Settings panel |
+| `>appearance`, `>keyboard`, `>sharing` | The matching GNOME Settings panel |
+| `>downloads`, `>documents`, `>pictures` | The corresponding folder configured for your account, if it exists |
 
 ## Appearance settings
 
