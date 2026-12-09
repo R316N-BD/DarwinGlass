@@ -546,10 +546,121 @@ def expand_dock(extension, appearance, replace_once):
                 style_class: 'gg-dock-icon',
             }),
         });
+        grid.connect('notify::hover', () => {
+            if (grid.hover)
+                this._showDashLabel(grid, [], 'Show Applications');
+            else
+                this._hideDashLabel();
+        });
         grid.connect('clicked', () => Main.overview.showApps());
         this._box.add_child(grid);
 
         for (const app of favs) {""")
+
+
+def stage_golden_dock_interactions(extension, root, replace_once):
+    path = extension / "modules/dock.js"
+    shutil.copy2(root / "integrations/dock-magnification.js", path.with_name("darwin-dock-magnification.js"))
+    replace_once(path, "import {GGMinimizeEffects} from '../lib/minimizeEffects.js';",
+                 """import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
+import {PopupMenuManager} from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import {dockMagnification} from './darwin-dock-magnification.js';
+import {GGMinimizeEffects} from '../lib/minimizeEffects.js';""")
+    replace_once(path, "        this._box.destroy_all_children();",
+                 "        this._darwinMagnifiedItems = null;\n        this._box.destroy_all_children();")
+    replace_once(path, "        const [sx] = anchor.get_transformed_position();",
+                 """        const [sx] = anchor.get_transformed_position();
+        const hoverOffset = anchor.get_child?.()?.translation_x ?? 0;""")
+    replace_once(path, "Math.round(sx + (aw - w) / 2)",
+                 "Math.round(sx + hoverOffset + (aw - w) / 2)")
+    source = path.read_text()
+    start = source.index("    _updateMagnification() {")
+    end = source.index("    _syncDodge() {", start)
+    replace_once(path, source[start:end],
+                 """    _updateMagnification() {
+        if (!this._enabled || !this._box)
+            return;
+
+        const peak = Math.max(1, Math.min(2.5, this._getDouble('dock-magnification', 1.45)));
+        if (!St.Settings.get().enable_animations || this._getString('animation-profile', 'dynamic') === 'none' ||
+            peak <= 1.01) {
+            this._resetMagnification();
+            return;
+        }
+
+        const [px, py] = global.get_pointer();
+        const [x, y] = this._box.get_transformed_position();
+        const [width, height] = this._box.get_transformed_size();
+        if (!(px >= x && px <= x + width && py >= y && py <= y + height)) {
+            this._resetMagnification();
+            return;
+        }
+
+        const position = this._getString('dock-position', 'bottom');
+        const vertical = position === 'left' || position === 'right';
+        const items = this._box.get_children()
+            .filter(button => button.has_style_class_name?.('gg-dock-item') && button.get_child?.())
+            .map(button => {
+                const [bx, by] = button.get_transformed_position();
+                const [bw, bh] = button.get_transformed_size();
+                return {visual: button.get_child(), center: vertical ? by + bh / 2 : bx + bw / 2};
+            })
+            .filter(item => Number.isFinite(item.center));
+        const iconSize = this._effectiveIconSize || 48;
+        const motion = dockMagnification(items.map(item => item.center), vertical ? py : px, iconSize, peak);
+        this._darwinMagnifiedItems = items;
+        items.forEach(({visual}, index) => {
+            const {scale, spread, lift} = motion[index];
+            visual.remove_transition('scale-x');
+            visual.remove_transition('scale-y');
+            visual.remove_transition('translation-x');
+            visual.remove_transition('translation-y');
+            visual.set_pivot_point(vertical ? (position === 'left' ? 0 : 1) : 0.5, vertical ? 0.5 : 1);
+            visual.set_scale(scale, scale);
+            visual.translation_x = vertical ? lift * (position === 'left' ? 1 : -1) : spread;
+            visual.translation_y = vertical ? spread : -lift;
+        });
+    }
+
+    _resetMagnification() {
+        const items = this._darwinMagnifiedItems ?? [];
+        this._darwinMagnifiedItems = null;
+        for (const {visual} of items) {
+            visual.ease({
+                scale_x: 1, scale_y: 1, translation_x: 0, translation_y: 0,
+                duration: St.Settings.get().enable_animations ? 150 : 0,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+        }
+    }
+
+""")
+    replace_once(path, """        btn.connect('button-press-event', (_actor, event) => {
+            if (event.get_button() === 3) {
+                // Right click - for MVP, just activate/focus
+                this._activateApp(app);
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });""",
+                 """        let menu = null;
+        btn.connect('button-press-event', (_actor, event) => {
+            if (event.get_button() !== Clutter.BUTTON_SECONDARY)
+                return Clutter.EVENT_PROPAGATE;
+            this._hideDashLabel(true);
+            this._resetMagnification();
+            if (!menu) {
+                menu = new AppMenu(btn, St.Side.TOP, {favoritesSection: true, showSingleWindows: true});
+                Main.uiGroup.add_child(menu.actor);
+                menu.actor.hide();
+                const manager = new PopupMenuManager(btn);
+                manager.addMenu(menu);
+                menu.setApp(app);
+            }
+            menu.open();
+            return Clutter.EVENT_STOP;
+        });
+        btn.connect('destroy', () => menu?.destroy());""")
 
 
 def stage_dock_watchdog(extension, root, uuid, replace_once):
@@ -577,6 +688,7 @@ def stage_dock_watchdog(extension, root, uuid, replace_once):
 def stage_tahoe_dock_effects(extension, root, effect, reduced_motion, replace_once):
     for name in ("surface-effects.js", "tahoe-dock-health.js", "tahoe-dock-options.js"):
         shutil.copy2(root / "integrations" / name, extension / f"darwin-{name}")
+    shutil.copy2(root / "appearance/app-grid.svg", extension / "darwin-app-grid.svg")
     extension_js = extension / "extension.js"
     for path in (extension_js, extension / "prefs.js"):
         source = path.read_text()
@@ -677,6 +789,15 @@ export default class Dash2DockLiteExt extends Extension {
         this._darwinHoverStyle = base + dockFinish('holographic', colors, opacity, true);
     }}""")
     dock_js = extension / "dock.js"
+    replace_once(dock_js, "import { Animator } from './animator.js';",
+                 "import { Animator } from './animator.js';\n"
+                 "import {specialFolder} from './darwin-tahoe-dock-options.js';")
+    replace_once(dock_js, "folder: Gio.File.new_for_path('Downloads').get_path(),",
+                 "folder: specialFolder(GLib.UserDirectory.DIRECTORY_DOWNLOAD, 'Downloads'),")
+    replace_once(dock_js, "          let icon = this.dash._showAppsIcon._icon;",
+                 """          let icon = this.dash._showAppsIcon._icon;
+          this._darwinAppGridIcon ??= new Gio.FileIcon({file: this.extension.dir.get_child('darwin-app-grid.svg')});
+          icon.gicon = this._darwinAppGridIcon;""")
     replace_once(dock_js, "      this._monitorIndex = this.extension._queryDisplay(this._monitorIndex);",
                  """      if (!this._config)
         this._monitorIndex = this.extension._queryDisplay(this._monitorIndex);""")
@@ -690,6 +811,9 @@ export default class Dash2DockLiteExt extends Extension {
         return;
       }""")
     animator = extension / "animator.js"
+    replace_once(animator, "    let noAnimation = !dock.extension.animate_icons_unmute;",
+                 """    let noAnimation = !dock.extension.animate_icons_unmute ||
+      !St.Settings.get().enable_animations;""")
     replace_once(animator, "      dock._background.style = dock.extension._backgroundStyle;",
                  """      const focusedStyle = nearestIcon && St.Settings.get().enable_animations
         ? dock.extension._darwinHoverStyle : null;
@@ -710,6 +834,9 @@ def stage_tahoe_launchers(path, replace_once):
     replace_once(path, "import GLib from 'gi://GLib';",
                  "import GLib from 'gi://GLib';\n"
                  "import {folderLauncher, specialFolder} from './darwin-tahoe-dock-options.js';")
+    replace_once(path, "this._downloadsDir = Gio.File.new_for_path('Downloads');",
+                 """this._downloadsDir = Gio.File.new_for_path(
+        specialFolder(GLib.UserDirectory.DIRECTORY_DOWNLOAD, 'Downloads'));""")
     source = path.read_text()
     start = source.index("    let open_app", source.index("  setupTrashIcon() {"))
     stop = source.index("    let content =", start)
@@ -892,7 +1019,7 @@ import {dockFinish} from './darwin-surface-effects.js';""")
     replace_once(dock, """                `padding: ${paddingY}px ${paddingX}px;`
             );
             return;""", f"""                `padding: ${{paddingY}}px ${{paddingX}}px;` +
-                dockFinish('{effect}', [r, g, b], a)
+                dockFinish('{effect}', [r, g, b], a, this._glassHover && St.Settings.get().enable_animations)
             );
             return;""")
     if effect == "tilt" and not reduced_motion:

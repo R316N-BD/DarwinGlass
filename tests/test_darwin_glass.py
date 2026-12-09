@@ -315,7 +315,9 @@ class TestVisualCompleteness(unittest.TestCase):
         self.assertEqual(values[cg.TAHOE_DOCK_SETTINGS + "dock-location"], 0)
         self.assertFalse(values[cg.TAHOE_DOCK_SETTINGS + "autohide-dash"])
         self.assertEqual(values[cg.GG_SETTINGS + "dock-position"], "bottom")
-        self.assertEqual(values[cg.GG_SETTINGS + "dock-icon-size"], 44)
+        self.assertEqual(values[cg.GG_SETTINGS + "dock-icon-size"], 48)
+        self.assertEqual(values[cg.GG_SETTINGS + "dock-magnification"], 1.45)
+        self.assertFalse(values[cg.TAHOE_DOCK_SETTINGS + "hide-labels"])
         with mock.patch.object(cg, "run", return_value="@as []"):
             lists = cg.extension_lists(args, [cg.TAHOE_DOCK, cg.extras.GLASS_WIDGETS])
         self.assertIn(cg.TAHOE_DOCK, lists[cg.SHELL + "enabled-extensions"][1])

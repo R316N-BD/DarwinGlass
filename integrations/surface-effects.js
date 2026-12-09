@@ -65,10 +65,17 @@ export function dockFinish(effect, tint, opacity, highlighted = false) {
     if (opacity <= 0.01)
         return '';
 
+    const color = (highlight, strength) => {
+        const rgb = tint.map((channel, i) => Math.round(channel + (highlight[i] - channel) * strength));
+        return `rgba(${rgb.join(',')},${opacity.toFixed(2)})`;
+    };
     if (effect === 'glass') {
-        const edge = (0.56 * opacity).toFixed(2);
-        const halo = (0.24 * opacity).toFixed(2);
-        return `border-top-color: rgba(216, 176, 255, ${edge}); ` +
+        const edge = (0.7 * opacity).toFixed(2);
+        const halo = (0.28 * opacity).toFixed(2);
+        return 'background-gradient-direction: vertical; ' +
+            `background-gradient-start: ${color([186, 209, 236], 0.20)}; ` +
+            `background-gradient-end: ${color([11, 15, 28], 0.12)}; ` +
+            `border-top-color: rgba(216, 176, 255, ${edge}); ` +
             `border-left-color: rgba(244, 155, 189, ${edge}); ` +
             `border-right-color: rgba(255, 197, 146, ${edge}); ` +
             `border-bottom-color: rgba(134, 211, 219, ${edge}); ` +
@@ -76,10 +83,6 @@ export function dockFinish(effect, tint, opacity, highlighted = false) {
             `0 0 12px rgba(187, 142, 255, ${halo}); `;
     }
 
-    const color = (highlight, strength) => {
-        const rgb = tint.map((channel, i) => Math.round(channel + (highlight[i] - channel) * strength));
-        return `rgba(${rgb.join(',')},${opacity.toFixed(2)})`;
-    };
     if (effect === 'holographic') {
         const leading = highlighted ? [102, 172, 217] : [175, 110, 196];
         const trailing = highlighted ? [231, 146, 176] : [77, 169, 166];
