@@ -22,6 +22,7 @@ ORBIT = "global-menu@unmade.space"
 ROUNDED = "rounded-windows@marcosgt.github.io"
 USER_THEME = "user-theme@gnome-shell-extensions.gcampax.github.com"
 CURSOR_THEME = "MacTahoe-dark-cursors"
+FLATPAK_THEME_DIR = "darwin-glass-theme"
 SHELL = "/org/gnome/shell/"
 DESKTOP = "/org/gnome/desktop/"
 # Generic abstract artwork from the MacOS-26 bundle (no Apple product renders).
@@ -269,17 +270,88 @@ def copy_gtk(releases, target, license_file):
     shutil.copy2(license_file, target / "COPYING")
 
 
+def prepend_gtk_theme(changes, target, *stylesheets):
+    old, mode = capture_file(target)
+    imports = ("/* Darwin Glass */\n" + "".join(
+        f'@import url("{stylesheet}");\n' for stylesheet in stylesheets)).encode()
+    plan_change(changes, target, old, mode, imports + (old or b""), undo=(imports, b""))
+
+
 def prepare_gtk(changes, config, appearance, installed, args):
     gtk = config / "gtk-4.0"
     owned_file(changes, gtk / "darwin-glass.css", gtk_style(appearance, args.accent, args.controls))
     selected = "Light" if args.light else "Dark"
     for name, color in (("gtk.css", selected), ("gtk-dark.css", "Dark")):
-        target = gtk / name
-        old, mode = capture_file(target)
-        imports = ('/* Darwin Glass */\n'
-                   f'@import url("{(installed / color / "gtk.css").as_uri()}");\n'
-                   '@import url("darwin-glass.css");\n').encode()
-        plan_change(changes, target, old, mode, imports + (old or b""), undo=(imports, b""))
+        prepend_gtk_theme(changes, gtk / name, (installed / color / "gtk.css").as_uri(),
+                          "darwin-glass.css")
+
+
+def flatpak_configs(home, run):
+    if not shutil.which("flatpak"):
+        return []
+    try:
+        listed = run("flatpak", "list", "--app", "--columns=application", capture=True)
+    except subprocess.CalledProcessError:
+        print("Could not list installed Flatpak apps.")
+        return []
+    app_ids = sorted({line.strip() for line in listed.splitlines()
+                      if re.fullmatch(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_-]+){2,}", line.strip())})
+    app_data = home / ".var/app"
+    configs = []
+    for app_id in app_ids:
+        config = app_data / app_id / "config"
+        directories = (app_data.parent, app_data, config.parent, config, config / "gtk-3.0", config / "gtk-4.0")
+        if any(path.is_symlink() or (path.exists() and not path.is_dir()) for path in directories):
+            print(f"Preserving custom GTK paths for {app_id}.")
+            continue
+        if os.path.lexists(config / FLATPAK_THEME_DIR):
+            print(f"Preserving the existing theme directory for {app_id}.")
+            continue
+        try:
+            for toolkit in ("gtk-3.0", "gtk-4.0"):
+                for name in ("gtk.css", "gtk-dark.css"):
+                    capture_file(config / toolkit / name)
+        except RuntimeError as error:
+            print(error)
+            continue
+        configs.append(config)
+    return configs
+
+
+def stage_flatpak_gtk(staged, releases, appearance, license_file, args):
+    selected = "Light" if args.light else "Dark"
+    for toolkit in ("gtk-3.0", "gtk-4.0"):
+        for color in dict.fromkeys((selected, "Dark")):
+            source = releases / f"MacTahoe-{color}" / toolkit
+            if not (source / "gtk.css").is_file():
+                raise RuntimeError(f"MacTahoe {color} is missing its {toolkit} stylesheet.")
+            shutil.copytree(source, staged / toolkit / color, symlinks=True)
+    (staged / "darwin-glass.css").write_bytes(gtk_style(appearance, args.accent, args.controls))
+    shutil.copy2(license_file, staged / "COPYING")
+
+
+def prepare_flatpak_gtk(changes, config, light):
+    for toolkit in ("gtk-3.0", "gtk-4.0"):
+        for name, color in (("gtk.css", "Light" if light else "Dark"), ("gtk-dark.css", "Dark")):
+            styles = [f"../{FLATPAK_THEME_DIR}/{toolkit}/{color}/gtk.css"]
+            if toolkit == "gtk-4.0":
+                styles.append(f"../{FLATPAK_THEME_DIR}/darwin-glass.css")
+            prepend_gtk_theme(changes, config / toolkit / name, *styles)
+
+
+def prepare_qt_theme(changes, config, light):
+    settings = config / "Kvantum/kvantum.kvconfig"
+    environment = config / "environment.d/90-darwin-glass-qt.conf"
+    current_style = os.environ.get("QT_STYLE_OVERRIDE")
+    if current_style not in (None, "", "kvantum") or os.path.lexists(settings):
+        print("Existing Qt appearance settings are active. Select MacTahoe in Kvantum Manager to switch.")
+        return
+    if environment.parent.is_symlink() or os.path.lexists(environment):
+        print("Preserving the existing Qt session configuration.")
+        return
+    theme = "MacTahoe" if light else "MacTahoeDark"
+    owned_file(changes, settings, f"[General]\ntheme={theme}\n".encode())
+    owned_file(changes, environment, b"QT_STYLE_OVERRIDE=kvantum\n")
 
 
 def icon_id_matches(app, name):
@@ -588,6 +660,8 @@ def stage_tahoe_gtk3(source, target, theme, license_file):
     if not (gtk / "gtk.css").is_file():
         raise RuntimeError("MacTahoe is missing its GTK3 stylesheet.")
     shutil.copytree(gtk, target / "gtk-3.0", symlinks=True)
+    if (source / "gtk-2.0/gtkrc").is_file():
+        shutil.copytree(source / "gtk-2.0", target / "gtk-2.0", symlinks=True)
     (target / "index.theme").write_text(
         f"[Desktop Entry]\nType=X-GNOME-Metatheme\nName={theme}\n"
         f"\n[X-GNOME-Metatheme]\nGtkTheme={theme}\n"
