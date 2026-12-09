@@ -118,6 +118,14 @@ def probe(owner):
     return "available"
 
 
+def save_previous(previous):
+    with tempfile.TemporaryDirectory(prefix="greeter-state-", dir=DIRECTORY) as scratch:
+        record = Path(scratch) / "previous.json"
+        record.write_text(json.dumps(previous), encoding="utf-8")
+        record.chmod(0o644)
+        os.replace(record, STATE)
+
+
 def choose_previous(previous):
     prior = previous["value"]
     if previous["status"] == "auto":
@@ -137,11 +145,7 @@ def install(owner=None, palette="iphone"):
     previous = {"value": str(current), "status": status, "owner": owner}
     registered = False
     try:
-        with tempfile.TemporaryDirectory(prefix="greeter-state-", dir=DIRECTORY) as scratch:
-            record = Path(scratch) / "previous.json"
-            record.write_text(json.dumps(previous), encoding="utf-8")
-            record.chmod(0o644)
-            os.replace(record, STATE)
+        save_previous(previous)
         build(current, DESTINATION, palette)
         run("update-alternatives", "--install", LINK, GROUP, DESTINATION, "1")
         registered = True
@@ -174,12 +178,39 @@ def remove(owner=None):
     print("Darwin Glass greeter removed. The selected theme will appear the next time GDM starts.")
 
 
+def sync(owner, palette):
+    if not owner:
+        raise RuntimeError("The desktop installation owner is required.")
+    status = probe(owner)
+    if status == "available":
+        install(owner, palette)
+        return
+    if status not in {"owned", "existing"}:
+        raise RuntimeError("The Ubuntu GDM theme alternative is unavailable on this system.")
+    if not STATE.is_file():
+        raise RuntimeError("The staged greeter has no rollback record.")
+    previous = json.loads(STATE.read_text(encoding="utf-8"))
+    if previous.get("owner") not in {None, owner}:
+        raise RuntimeError("The staged greeter belongs to another installation. Restore it from that installation first.")
+    base = Path(previous["value"])
+    if not base.is_file() or base.resolve() == DESTINATION.resolve():
+        raise RuntimeError("The original GDM theme resource is unavailable.")
+    alternative()
+    build(base, DESTINATION, palette)
+    run("update-alternatives", "--install", LINK, GROUP, DESTINATION, "1")
+    run("update-alternatives", "--set", GROUP, DESTINATION)
+    if previous.get("owner") is None:
+        save_previous({**previous, "owner": owner})
+    print("Darwin Glass greeter updated. It will appear the next time GDM starts.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    install_cmd = commands.add_parser("install")
-    install_cmd.add_argument("--owner")
-    install_cmd.add_argument("--palette", choices=GREETER_PALETTES, default="iphone")
+    for name in ("install", "sync"):
+        command = commands.add_parser(name)
+        command.add_argument("--owner")
+        command.add_argument("--palette", choices=GREETER_PALETTES, default="iphone")
     for name in ("remove", "probe"):
         commands.add_parser(name).add_argument("--owner")
     commands.add_parser("status")
@@ -213,6 +244,8 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX)
             if args.action == "install":
                 install(owner, args.palette)
+            elif args.action == "sync":
+                sync(owner, args.palette)
             else:
                 remove(owner)
     except (RuntimeError, OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:

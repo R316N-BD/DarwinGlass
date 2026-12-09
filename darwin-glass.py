@@ -1082,6 +1082,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             rollback(state, interrupted=True)
             raise
     print("Darwin Glass installed. Log out and back in to load the new Shell extensions.")
+    if install_greeter:
+        print("Reboot to load the new Ubuntu sign-in theme.")
     if args.spotlight:
         print("Open Spotlight from the top-bar search button or with Ctrl+Space.")
         print("Type > in Spotlight for actions, or >wifi to open Wi-Fi settings.")
@@ -1110,6 +1112,9 @@ def show_status(state):
     print(f"Color palette: {state.get('palette', 'previous preset')}")
     if state.get("dock"):
         print(f"Dock preset: {state['dock']}")
+    from darwin_diagnostics import greeter_summary
+
+    print(f"Ubuntu sign-in theme selected: {greeter_summary()}")
     for path in state["paths"]:
         print(f"  {path}")
 
@@ -1122,6 +1127,25 @@ def restore(journal, state):
     print("Previous settings restored. Log out and back in to unload the extensions.")
     if state.get("greeter"):
         print("Reboot to reload the restored Ubuntu sign-in theme.")
+
+
+def sync_greeter(journal, state):
+    if state.get("phase") != "installed":
+        raise RuntimeError("Complete the Darwin Glass desktop installation before syncing its sign-in theme.")
+    if not system.is_ubuntu():
+        raise RuntimeError("Sign-in theme setup requires Ubuntu GDM.")
+    require(("sudo",))
+    tools = {"gresource": "libglib2.0-bin", "glib-compile-resources": "libglib2.0-dev-bin"}
+    missing = [package for command, package in tools.items() if not shutil.which(command)]
+    if missing:
+        system.install_packages(missing, False)
+    require(tuple(tools))
+    palette = state.get("palette", "iphone")
+    print(f"Applying the {palette} palette to the Ubuntu sign-in screen.", flush=True)
+    system.change_greeter("sync", state["owner"], palette=palette)
+    state["greeter"] = True
+    save(state, journal)
+    print("Reboot to load the updated Ubuntu sign-in theme.")
 
 
 def setup(journal, install_parser):
@@ -1287,6 +1311,7 @@ def main(argv=None):
     diagnose = actions.add_parser("diagnose", help="save a local troubleshooting report")
     diagnose.add_argument("--output", type=Path, help="save to a new file at this path")
     actions.add_parser("settings", help="open the graphical appearance settings")
+    actions.add_parser("sync-greeter", help="apply the installed palette to the Ubuntu sign-in screen")
     setup_parser = actions.add_parser("setup", help="choose a preset or restore your desktop")
     setup_parser.add_argument("--terminal", action="store_true", help="open the text setup menu")
     actions.add_parser("gui", help="open the graphical installer")
@@ -1333,6 +1358,8 @@ def main(argv=None):
                     raise RuntimeError("An installation already exists. Run remove before reinstalling Darwin Glass.")
                 apply(args)
             elif not journal.exists():
+                if args.action == "sync-greeter":
+                    raise RuntimeError("Install the Darwin Glass desktop before syncing its sign-in theme.")
                 if args.action == "remove" and os.environ.get("DBUS_SESSION_BUS_ADDRESS") and shutil.which("dconf"):
                     if repair_wallpapers():
                         print("Cleared stale Darwin Glass wallpaper settings. Lock the screen again to check.")
@@ -1341,6 +1368,8 @@ def main(argv=None):
                 state = json.loads(journal.read_text())
                 if args.action == "status":
                     show_status(state)
+                elif args.action == "sync-greeter":
+                    sync_greeter(journal, state)
                 else:
                     restore(journal, state)
     except EOFError:

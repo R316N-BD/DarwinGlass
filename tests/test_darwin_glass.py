@@ -751,6 +751,42 @@ class TestCompletePreset(unittest.TestCase):
             self.assertFalse(state.exists())
             self.assertFalse(resource.exists())
 
+    def test_sync_greeter_rebuilds_from_original_theme_and_preserves_rollback(self):
+        spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(greeter)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state, resource, original = (root / name for name in ("previous.json", "active", "original"))
+            resource.write_bytes(b"old Darwin Glass")
+            original.touch()
+            previous = {"owner": "same", "value": str(original), "status": "auto"}
+            state.write_text(json.dumps(previous))
+            with mock.patch.multiple(greeter, STATE=state, DESTINATION=resource), \
+                 mock.patch.object(greeter, "alternative", return_value=(resource, "manual")), \
+                 mock.patch.object(greeter, "build") as build, \
+                 mock.patch.object(greeter, "run") as run:
+                with self.assertRaisesRegex(RuntimeError, "another installation"):
+                    greeter.sync("other", "cyber")
+                build.assert_not_called()
+                run.assert_not_called()
+                greeter.sync("same", "cyber")
+                build.assert_called_once_with(original, resource, "cyber")
+                self.assertEqual(run.call_args_list[-1], mock.call(
+                    "update-alternatives", "--set", greeter.GROUP, resource))
+            self.assertEqual(json.loads(state.read_text()), previous)
+
+    def test_sync_sign_in_records_ownership_for_later_removal(self):
+        state = {"phase": "installed", "owner": "same", "palette": "ubuntu"}
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "installation.json"
+            with mock.patch.object(cg.system, "is_ubuntu", return_value=True), \
+                 mock.patch.object(cg.shutil, "which", return_value="/usr/bin/tool"), \
+                 mock.patch.object(cg, "require"), mock.patch.object(cg.system, "change_greeter") as change:
+                cg.sync_greeter(journal, state)
+            change.assert_called_once_with("sync", "same", palette="ubuntu")
+            self.assertTrue(json.loads(journal.read_text())["greeter"])
+
     def test_flatpak_config_uses_sandbox_relative_imports_and_restores_user_css(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)

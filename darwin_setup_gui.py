@@ -127,6 +127,7 @@ def launch_setup(script, read_state, has_old_files):
             if state["phase"] == "installed":
                 self._heading("Darwin Glass is installed")
                 self._button("Open Appearance Settings", self._open_settings, suggested=True)
+                self._button("Sync Ubuntu sign-in screen", lambda *_: self._run_terminal(["sync-greeter"]))
             else:
                 self._heading("Restore the previous desktop")
             label = Gtk.Label(label="Restore your previous desktop before choosing a different preset.",
