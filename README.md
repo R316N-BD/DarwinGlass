@@ -1,6 +1,6 @@
 # Darwin Glass
 
-A macOS-inspired desktop for GNOME with Darwin Glass setup, appearance settings, and rollback. The current design takes cues from macOS 27 Golden Gate and uses MacTahoe for app styling.
+**A macOS-style desktop for GNOME Linux:** floating dock, glass panels, Spotlight-style search, widgets, and MacTahoe app styling, all reversible.
 
 Darwin Glass pairs the floating Dash2Dock Lite from MacOS-26-Gnome with the Golden Gate glass panel, WhiteSur icons, and MacTahoe or WhiteSur app styling. The dock shows running apps and includes Show Applications, Downloads, and Trash. Full enables the MacTahoe theme, Spotlight actions, and interactive clock and calendar cards.
 
@@ -95,6 +95,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--window-buttons left` or `right` | Choose the side for window controls. |
 | `--controls traffic` or `standard` | Choose expanded GTK4 title-button styling. |
 | `--solid` | Use WhiteSur's solid variant, which is more opaque. |
+| `--glass-style STYLE` | Choose the window style: `glass` (default, the current look), `tilt` (windows swing into place in 3D when they open), `holo` (a holographic sheen that shifts as a window moves across the screen), `tilt-holo` (both), or `glow` (glass with a Siri-style glow around the screen edges when the Overview opens; press Ctrl+Alt+G to play it too). Also asked in `setup`. All effects are off unless chosen and are removed again by `remove`. |
 | `--wallpaper PATH` | Use your own image (png, jpg, jpeg, webp or svg) as the wallpaper. Can't be combined with `--keep-wallpaper`. |
 | `--font-dir PATH --font-name "NAME SIZE"` | Install the `.otf`/`.ttf` fonts in PATH for your account and use NAME as the interface font. Only install fonts whose licence allows it. |
 | `--firefox-profile PATH` | Style the selected Firefox profile. Can also be set on a standard install. |
@@ -281,3 +282,38 @@ The installer fetches upstream components from pinned revisions and preserves th
 ## Licence
 
 Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE`). Vendored and borrowed components keep their own licences, listed in `vendor/LICENSES.md`.
+
+## Theming internals
+
+- **GTK3:** the WhiteSur or MacTahoe theme goes into your user themes folder (`~/.local/share/themes`).
+- **GTK4 / libadwaita:** newer GNOME apps ignore the classic GTK theme setting. The expanded install writes CSS into `~/.config/gtk-4.0/`, which libadwaita loads on top of Adwaita.
+- **GNOME Shell:** the shell look comes from the theme's `gnome-shell` files, the bundled extensions, and the User Themes extension where it applies.
+- **Blur and glass:** the backdrop blur and glass refraction come from the extensions (Blur My Shell and the Liquid Glass widgets), not from CSS alone. The window style is set with `--glass-style`, and motion with `--reduced-motion`.
+- **Reproducibility:** upstream components are pinned to specific commits, and their licence notices are kept.
+
+## Supported distributions
+
+- **Ubuntu (recommended):** the one-command install handles missing packages and the optional GDM greeter.
+- **Other GNOME distros:** the desktop install can work with the packages already present. You may need to install dependencies yourself (`git`, `dconf-cli`, `python3-gi`). The GDM greeter is Ubuntu-specific.
+- Run `python3 darwin-glass.py status` to check the current install before changing anything.
+
+## Troubleshooting
+
+- **Extensions not enabling:** make sure extensions are allowed, then log out and back in. Check `gnome-extensions list`.
+- **GTK4 apps still look default:** reopen the apps.
+- **Blur or glass missing or slow:** check that the extensions are enabled, try `--reduced-motion` or a lighter `--glass-style`, and check your GPU drivers.
+- **GNOME version mismatch:** run `gnome-shell --version`. Some bundled pieces declare GNOME 48–50 and are skipped on 51.
+- **Login screen not themed:** the greeter is optional and Ubuntu-only. Reboot after installing it, and use `python3 darwin-greeter.py status`.
+- **Want to undo:** run `python3 darwin-glass.py remove`, then log out and back in.
+- **Still stuck?** Open an issue with your distro and GNOME version, and the output of `python3 darwin-glass.py status`.
+
+## How Darwin Glass differs
+
+- Pinned, reproducible upstreams (MacTahoe, Golden Gate, MacOS-26-Gnome pieces).
+- Full undo and restore of your previous desktop settings.
+- Window styles (glass, 3D tilt, holographic, and a Siri-style edge glow) and accent palettes.
+- Careful GNOME 48–51 compatibility handling.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and feature requests are welcome; please use the issue templates.
