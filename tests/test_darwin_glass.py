@@ -12,10 +12,12 @@ Run: python3 tests/test_darwin_glass.py
 Network tests are skipped automatically when GitHub is unreachable.
 """
 import ast
+import contextlib
 import json
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 import urllib.request
 from pathlib import Path
@@ -31,6 +33,7 @@ GG_SCHEMA_URL = (
 
 sys.path.insert(0, str(ROOT))
 import importlib.util
+from darwin_preferences import GG, Preferences, WIDGETS, recover
 spec = importlib.util.spec_from_file_location("darwin_glass", INSTALLER)
 cg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cg)
@@ -316,6 +319,85 @@ class TestDoctorWiring(unittest.TestCase):
                       "disable-user-extensions", "gnome-shell"):
             self.assertIn(guard, src, f"environment check lost guard: {guard}")
         self.assertIn("SUPPORTED_SHELLS", src)
+
+
+SIZE = GG + "dock-icon-size"
+BLUR = GG + "dock-blur-sigma"
+CLOCK = WIDGETS + "show-clock"
+
+
+class AppearanceTests(unittest.TestCase):
+    def setUp(self):
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        self.journal = Path(temp) / "installation.json"
+        self.raw = {SIZE: "44", BLUR: "16", CLOCK: "false"}
+        self.fail_key = None
+        self.save({
+            "phase": "installed",
+            "owner": "test-install",
+            "keys": {SIZE: {"before": "32", "applied": "44"},
+                     BLUR: {"before": None, "applied": "16"},
+                     CLOCK: {"before": None, "applied": "false"}},
+        }, self.journal)
+        self.preferences = Preferences(self.lock_held, self.raw.get, self.write, self.save, json.dumps)
+
+    @contextlib.contextmanager
+    def lock_held(self):
+        yield self.journal
+
+    def save(self, state, journal):
+        journal.write_text(json.dumps(state))
+
+    def write(self, key, value):
+        if key == self.fail_key:
+            raise OSError("simulated dconf failure")
+        if value is None:
+            self.raw.pop(key, None)
+        else:
+            self.raw[key] = value
+
+    def inspect(self):
+        return json.loads(self.journal.read_text())
+
+    def test_apply_preserves_preinstall_value_and_preset_defaults(self):
+        snapshot = self.preferences.load()
+        updated = self.preferences.apply(snapshot, {SIZE: 58, CLOCK: True})
+        self.assertEqual(updated.current[SIZE], 58)
+        self.assertTrue(updated.current[CLOCK])
+        self.assertEqual(updated.defaults[SIZE], 44)
+        self.assertEqual(self.inspect()["keys"][SIZE]["before"], "32")
+        self.assertNotIn("pending_preferences", self.inspect())
+
+        current = self.preferences.apply(updated, updated.defaults)
+        self.assertEqual(current.current, snapshot.current)
+
+    def test_failed_write_recovers_only_completed_changes(self):
+        snapshot = self.preferences.load()
+        self.fail_key = BLUR
+        with self.assertRaises(OSError):
+            self.preferences.apply(snapshot, {SIZE: 61, BLUR: 20})
+        self.assertEqual(self.raw[SIZE], "44")
+        self.assertEqual(self.raw[BLUR], "16")
+        self.assertNotIn("pending_preferences", self.inspect())
+
+    def test_reload_rejects_stale_window_and_preserves_external_changes(self):
+        snapshot = self.preferences.load()
+        self.raw[SIZE] = "41"
+        with self.assertRaisesRegex(RuntimeError, "changed outside"):
+            self.preferences.apply(snapshot, {SIZE: 51})
+        self.assertEqual(self.preferences.load().current[SIZE], 41)
+
+    def test_recovers_an_interrupted_transaction(self):
+        state = self.inspect()
+        state["pending_preferences"] = {
+            SIZE: {"prior": "44", "target": 52},
+            BLUR: {"prior": "16", "target": 30},
+        }
+        self.raw.update({SIZE: "52", BLUR: "29"})
+        recover(state, self.journal, self.raw.get, self.write, self.save)
+        self.assertEqual(self.raw[SIZE], "44")
+        self.assertEqual(self.raw[BLUR], "29")
+        self.assertNotIn("pending_preferences", self.inspect())
 
 
 if __name__ == "__main__":

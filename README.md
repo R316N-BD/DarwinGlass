@@ -117,6 +117,24 @@ A non-administrative build test is available with `python3 darwin-greeter.py bui
 - **Quick Settings** uses GNOME’s Wi-Fi and Bluetooth controls. The **Sharing** tile opens GNOME Settings → Sharing.
 - **Clock and calendar** display local time and the current month. Each card has its own switch under **GNOME Extensions → Darwin Glass Widgets → Preferences**.
 
+## Appearance settings
+
+Open the graphical settings window from a GNOME session with Darwin Glass installed.
+
+```sh
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0
+/usr/bin/python3 darwin-glass.py settings
+```
+
+Adjust dock tint, size, opacity, blur, and launch animation, plus panel opacity and blur. If the Darwin Glass clock or calendar was installed, toggle each card independently. The desktop preview updates as you edit.
+
+- **Apply** writes the selected GNOME settings while the desktop is running.
+- **Revert** discards the current draft.
+- **Restore preset defaults** loads the original preset values into the draft. Select **Apply** to use them.
+- **Reload** reads the current desktop settings again.
+
+Use the setup menu or `remove` to restore the desktop settings from before installation.
+
 ## Undo
 
 ```sh
