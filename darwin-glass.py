@@ -681,6 +681,18 @@ def back_up_old_files(paths, dry_run):
         raise
 
 
+INSTALL_OPTIONS = DATA / "darwin-glass" / "install-options.json"
+
+
+def save_install_options(options):
+    """Remember the flags of the last successful install, so an update reinstalls the same way."""
+    kept = [option for option in options if option not in ("--replace-old", "--dry-run")]
+    INSTALL_OPTIONS.parent.mkdir(parents=True, exist_ok=True)
+    temporary = INSTALL_OPTIONS.with_suffix(".tmp")
+    temporary.write_text(json.dumps(kept), encoding="utf-8")
+    os.replace(temporary, INSTALL_OPTIONS)
+
+
 def apply(args):
     configure_system = args.system and system.is_ubuntu()
     if args.system and not configure_system:
@@ -1486,6 +1498,7 @@ def main(argv=None):
                 if journal.exists():
                     raise RuntimeError("An installation already exists. Run remove before reinstalling Darwin Glass.")
                 apply(args)
+                save_install_options(sys.argv[sys.argv.index("install") + 1:])
             elif not journal.exists():
                 if args.action == "sync-greeter":
                     raise RuntimeError("Install the Darwin Glass desktop before syncing its sign-in theme.")

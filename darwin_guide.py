@@ -64,6 +64,10 @@ def steps(python=None):
     )
 
 
+def python_for_guide():
+    return sys.executable
+
+
 def chained_argv(all_steps):
     """One terminal session for everything.
 
@@ -163,6 +167,8 @@ def launch_guide(root=None):
                 buttons.append(self._button("Run this step", lambda *_: self._run(step.argv),
                                             suggested=not missing))
             if step.key == "check":
+                buttons.append(self._button("Check for updates", lambda *_: self._run(
+                    [python_for_guide(), "darwin-glass.py", "check-updates"])))
                 buttons.append(self._button("Run everything", lambda *_: self._run(chained_argv(all_steps))))
             if step.key == "restart":
                 buttons.append(self._button("Restart now", lambda *_: self._run(["systemctl", "reboot"])))

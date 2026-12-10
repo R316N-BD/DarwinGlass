@@ -62,6 +62,13 @@ if [ "$action" = "apply-update" ]; then
         echo "Removing the current installation..."
         python3 darwin-glass.py remove
     fi
+    # Reuse the options of the last install (from the guide or the setup window), so an
+    # update keeps your choices such as --edge-glow and your fonts.
+    saved="${XDG_DATA_HOME:-$HOME/.local/share}/darwin-glass/install-options.json"
+    if [ -f "$saved" ]; then
+        mapfile -t options < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))))' "$saved")
+        exec python3 darwin-glass.py install "${options[@]}" "$@"
+    fi
     exec bash "$0" full "$@"
 fi
 
