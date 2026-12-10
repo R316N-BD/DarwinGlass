@@ -236,6 +236,13 @@ class TestVisualCompleteness(unittest.TestCase):
             self.assertEqual(cg.main([]), 0)
             apply.assert_not_called()
 
+    def test_gui_edge_glow_switch_maps_to_cli_flag(self):
+        base = dict(spotlight=True, keep_wallpaper=False, reduced_motion=False,
+                    flatpak=True, qt=True, greeter=True)
+        self.assertNotIn("--edge-glow", install_arguments("desktop", "dark", "cyber", "glass", "none", **base))
+        self.assertIn("--edge-glow", install_arguments("desktop", "dark", "cyber", "glass", "none",
+                                                       edge_glow=True, **base))
+
     def test_graphical_choices_keep_disabled_components_disabled(self):
         cli = install_arguments("desktop", "light", "cyber", "tilt", "none",
                                 spotlight=False, keep_wallpaper=True, reduced_motion=True,

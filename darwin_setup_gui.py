@@ -12,8 +12,10 @@ class GuiUnavailable(RuntimeError):
 
 def install_arguments(mode, appearance, palette, effect, widgets, *,
                       spotlight, keep_wallpaper, reduced_motion, flatpak, qt, greeter,
-                      replace_old=False, dock="auto"):
+                      replace_old=False, dock="auto", edge_glow=False):
     args = ["install", "--full", "--palette", palette, "--effect", effect, "--widgets", widgets]
+    if edge_glow:
+        args.append("--edge-glow")
     if mode == "desktop":
         args.append("--no-system")
     if appearance == "light":
@@ -107,6 +109,7 @@ def launch_setup(script, read_state, has_old_files):
             self.dock = self._dropdown("Dock", ("Tahoe (automatic)", "Golden Gate"))
             self.widgets = self._dropdown("Desktop widgets", ("Clock and calendar", "Clock", "Calendar", "None"))
             self.spotlight = self._switch("Spotlight", True)
+            self.edge_glow = self._switch("Screen-edge glow when Overview opens", False)
             self.keep = self._switch("Keep my wallpaper", False)
             self.motion = self._switch("Reduced motion", False)
             self.flatpak = self._switch("Theme Flatpak apps", True)
@@ -172,6 +175,7 @@ def launch_setup(script, read_state, has_old_files):
                 qt=self.qt.get_active(), greeter=self.greeter.get_active(),
                 replace_old=self.replace_old is not None and self.replace_old.get_active(),
                 dock=("auto", "golden-gate")[self.dock.get_selected()],
+                edge_glow=self.edge_glow.get_active(),
             )
             self._run_terminal(args)
 
