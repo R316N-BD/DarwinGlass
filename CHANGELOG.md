@@ -29,6 +29,7 @@ All notable changes to Darwin Glass will be documented in this file.
 - Upstream files are vendored at pinned revisions, so installs need no network for them.
 
 ### Fixed
+- The Mac dock no longer falls back to the backup dock when the display settings change while an app is launching.
 - The Mac dock rebuilds at the new size when you change the display scale.
 - Turning Golden Gate's top bar off no longer crashes GNOME Shell when another extension destroyed one of its hidden items.
 - Both docks work on GNOME 50, and a dock that fails no longer crashes GNOME Shell.
