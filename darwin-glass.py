@@ -1015,7 +1015,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             # Fonts are copied into their own folder so removal can delete them.
             staged_fonts = staging / "fonts"
             staged_fonts.mkdir()
-            for font in fonts:
+            for font in fonts_user:
                 shutil.copy2(font, staged_fonts / font.name)
             dirs.append(font_target)
             staged_paths.append(staged_fonts)
@@ -1046,8 +1046,6 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 name = f"{font_file.parent.name}-{font_file.name}" if relative in extras.FONT_LICENSES else font_file.name
                 extras.owned_file(files, DATA / "fonts" / name,
                                   font_file.read_bytes())
-        for font in fonts_user:
-            extras.owned_file(files, font_target / font.name, font.read_bytes())
         firefox = None
         if args.expanded or args.firefox_profile:
             profile = extras.firefox_profile(HOME, args.firefox_profile)
@@ -1349,6 +1347,8 @@ def main(argv=None):
     install.add_argument("--palette", choices=tuple(PALETTES), default="iphone",
                          help="choose iPhone-inspired, Ubuntu, or Cyber colors")
     install.add_argument("--keep-wallpaper", action="store_true", help="keep the current desktop wallpaper")
+    install.add_argument("--wallpaper", type=Path, default=None, metavar="PATH",
+                         help="use your own image (png, jpg, jpeg, webp or svg) as the wallpaper")
     install.add_argument("--spotlight", action=argparse.BooleanOptionalAction, default=None,
                          help="use Tahoe's Spotlight instead of overview search")
     install.add_argument("--edge-glow", action="store_true",
@@ -1422,6 +1422,11 @@ def main(argv=None):
         install_options(args)
         if args.weather and not args.expanded:
             parser.error("--weather needs the enhanced widgets: add --expanded or --full.")
+        if args.wallpaper is not None:
+            if args.keep_wallpaper:
+                parser.error("--wallpaper can't be combined with --keep-wallpaper.")
+            if not args.wallpaper.is_file() or args.wallpaper.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+                parser.error(f"--wallpaper needs an existing png, jpg, jpeg, webp or svg file: {args.wallpaper}")
     if os.geteuid() == 0:
         parser.error("Run as your desktop user without sudo.")
     try:
