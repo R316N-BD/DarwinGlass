@@ -236,6 +236,23 @@ class TestVisualCompleteness(unittest.TestCase):
             self.assertEqual(cg.main([]), 0)
             apply.assert_not_called()
 
+    def test_weather_is_opt_in_and_uses_name_lookup(self):
+        schema = ROOT / "vendor/tahoe/extensions/liquidglass-widgets@local/schemas/org.gnome.shell.extensions.liquidglass-widgets.gschema.xml"
+        off = cg.extras.widget_settings(schema)
+        self.assertFalse(off[cg.SHELL + "extensions/liquidglass-widgets/weather-enabled"])
+        on = cg.extras.widget_settings(schema, "Paris, France")
+        base = cg.SHELL + "extensions/liquidglass-widgets/"
+        self.assertTrue(on[base + "weather-enabled"])
+        self.assertEqual(on[base + "weather-location"], "Paris, France")
+        self.assertEqual((on[base + "weather-latitude"], on[base + "weather-longitude"]), (0.0, 0.0))
+
+    def test_weather_flag_requires_expanded_widgets(self):
+        with mock.patch.object(cg, "apply") as apply, \
+                mock.patch("sys.stderr", new=io.StringIO()), \
+                self.assertRaises(SystemExit):
+            cg.main(["install", "--weather", "Paris, France", "--dry-run"])
+        apply.assert_not_called()
+
     def test_gui_edge_glow_switch_maps_to_cli_flag(self):
         base = dict(spotlight=True, keep_wallpaper=False, reduced_motion=False,
                     flatpak=True, qt=True, greeter=True)

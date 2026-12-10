@@ -1082,7 +1082,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 values.update(extras.blur_settings(tahoe / "configs/extensions.dconf"))
             if extras.GLASS_WIDGETS in additions:
                 schema = staging / extras.GLASS_WIDGETS / "schemas" / "org.gnome.shell.extensions.liquidglass-widgets.gschema.xml"
-                values.update(extras.widget_settings(schema))
+                values.update(extras.widget_settings(schema, getattr(args, "weather", None)))
         if args.edge_glow:
             values[EDGE_GLOW_SETTINGS + "glow-enabled"] = True
         lists = extension_lists(args, additions, reuse)
@@ -1346,6 +1346,9 @@ def main(argv=None):
                          help="glow around the screen edges when the Overview opens (Ctrl+Alt+G plays it too)")
     install.add_argument("--widgets", choices=("clock", "calendar", "both", "none"),
                          help="add optional desktop widgets with independent toggles")
+    install.add_argument("--weather", metavar="PLACE", default=None,
+                         help="show a weather card for PLACE (e.g. 'Paris, France'). Needs --expanded or --full. "
+                              "The place name is sent to Open-Meteo to look up its coordinates.")
     install.add_argument("--expanded", action="store_true",
                          help="add GTK4, browser, launcher, menu, lock screen, and desktop extras")
     install.add_argument("--accent", choices=tuple(extras.ACCENTS),
@@ -1408,6 +1411,8 @@ def main(argv=None):
         args.terminal = False
     elif args.action == "install":
         install_options(args)
+        if args.weather and not args.expanded:
+            parser.error("--weather needs the enhanced widgets: add --expanded or --full.")
     if os.geteuid() == 0:
         parser.error("Run as your desktop user without sudo.")
     try:
