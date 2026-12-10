@@ -1145,7 +1145,9 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 stage_extension(tahoe / "extensions" / TAHOE_DOCK_SOURCE,
                                 staging / TAHOE_DOCK, shell_version, TAHOE_DOCK_SOURCE,
                                 configure=lambda dock: configure_tahoe_dock(dock, args.effect, args.reduced_motion))
-                extras.stage_dock_watchdog(staging / GG, ROOT, TAHOE_DOCK, replace_once)
+                # The Tahoe dock is the only dock. No Golden Gate backup dock is added:
+                # the watchdog used to turn Golden Gate's dock on when Tahoe failed, which
+                # showed two docks at once.
                 staged_paths.append(staging / TAHOE_DOCK)
                 continue
             if extension_id == extras.USER_THEME and build_user_themes_51:
