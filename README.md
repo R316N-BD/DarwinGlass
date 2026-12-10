@@ -228,7 +228,7 @@ python3 darwin-glass.py install --expanded --spotlight --widgets both --accent o
 | Firefox | Adds a compact Darwin Glass toolbar, rounded address bar, and light and dark tab styling. If a single default Firefox profile is found, it is selected automatically. Pass `--firefox-profile` for a specific regular, Snap, or Flatpak profile. Firefox shows the change after restart. |
 | GTK4 and libadwaita | Uses upstream MacTahoe with the chosen Darwin Glass accent. The installer adds managed imports to the user's GTK configuration. `--controls standard` switches the GTK4 header buttons to a neutral appearance. |
 | Typography | Applies Inter when available and makes JetBrains Mono available for manual selection. On Ubuntu the packages are `fonts-inter` and `fonts-jetbrains-mono`. |
-| Dock and app grid | Both docks include the Darwin Glass Show Applications icon. Expanded orders common installed apps first in GNOME's app grid. |
+| Dock and app grid | The Tahoe dock includes the Darwin Glass Show Applications icon. Expanded orders common installed apps first in GNOME's app grid. |
 | Snap and AppImage icons | Applies per-user overrides for detected Obsidian, GitHub Desktop, Wireshark, Liner, and LibreOffice entries that have matching icons. AppImages need an existing desktop entry. |
 | Lock screen | Styles the native GNOME lock-screen clock and surfaces with Darwin Glass colors. GNOME handles unlocking. |
 | Terminal | Sets 78% opacity for the current Ptyxis profile or a GNOME Terminal build that exposes background transparency. Open the terminal once so it has a profile. |

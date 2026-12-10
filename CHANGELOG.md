@@ -31,10 +31,10 @@ All notable changes to Darwin Glass will be documented in this file.
 
 ### Fixed
 - Mac dock icons no longer sink below the glass bar after you hover over them with a 3D Tilt or 3D Holographic finish.
-- The Mac dock no longer falls back to the backup dock when the display settings change while an app is launching.
+- The Mac dock no longer goes missing when the display settings change while an app is launching.
 - The Mac dock rebuilds at the new size when you change the display scale.
 - Turning Golden Gate's top bar off no longer crashes GNOME Shell when another extension destroyed one of its hidden items.
-- Both docks work on GNOME 50, and a dock that fails no longer crashes GNOME Shell.
+- The Tahoe dock is the only dock. Golden Gate provides the top bar only, and a failing dock no longer crashes GNOME Shell.
 - Today's date sits centred in a round marker in the calendar widget.
 - Remove restores the boot splash, the login screen and Darwin Glass's extension settings.
 - Unreadable app folders are skipped instead of failing the install.

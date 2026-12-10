@@ -840,28 +840,6 @@ import {GGMinimizeEffects} from '../lib/minimizeEffects.js';""")
         btn.connect('destroy', () => menu?.destroy());""")
 
 
-def stage_dock_watchdog(extension, root, uuid, replace_once):
-    shutil.copy2(root / "integrations/dock-watchdog.js", extension / "darwin-dock-watchdog.js")
-    core = extension / "core.js"
-    replace_once(core, "const VERSION =",
-                 "import {DockWatchdog} from './darwin-dock-watchdog.js';\n\nconst VERSION =")
-    replace_once(core, "        this._syncModules();\n        this._logger.info(`enabled",
-                 f"""        this._syncModules();
-        this._dockWatchdog = new DockWatchdog('{uuid}', () => {{
-            if (!this._registry.enable('dock'))
-                console.error('Darwin Glass: the Golden Gate backup dock also failed to start.');
-        }});
-        this._dockWatchdog.start();
-        this._logger.info(`enabled""")
-    replace_once(core, "        this._disconnectSettings();",
-                 """        this._dockWatchdog?.stop();
-        this._dockWatchdog = null;
-        this._disconnectSettings();""")
-    replace_once(core, "const shouldEnable = enabledIds === null || enabledIds.includes(mod.id);",
-                 """const shouldEnable = enabledIds === null || enabledIds.includes(mod.id) ||
-                (mod.id === 'dock' && this._dockWatchdog?.usingFallback);""")
-
-
 def stage_tahoe_dock_effects(extension, root, effect, reduced_motion, replace_once):
     for name in ("surface-effects.js", "tahoe-dock-health.js", "tahoe-dock-options.js"):
         shutil.copy2(root / "integrations" / name, extension / f"darwin-{name}")
