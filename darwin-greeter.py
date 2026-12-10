@@ -26,6 +26,13 @@ GREETER_PALETTES = {
     "ubuntu": ("darwin-glass-ubuntu.svg", "#2c1024", "#ffa676"),
     "cyber": ("darwin-glass-cyber.jpg", "#0d1b21", "#79ecae"),
 }
+# GNOME's named accent closest to each palette's focus colour. Ubuntu sets orange.
+GREETER_ACCENTS = {"iphone": "blue", "ubuntu": "orange", "cyber": "green"}
+# Ubuntu compiles GDM's settings from this folder each time GDM starts, so a file
+# here outranks the Ubuntu defaults (orange accent, Ubuntu logo) for the sign-in screen only.
+GDM_DCONF = Path("/usr/share/gdm/dconf")
+SETTINGS = GDM_DCONF / "95-darwin-glass"
+SETTINGS_MARKER = "# Written by Darwin Glass. darwin-greeter.py remove deletes this file."
 
 
 def run(*args, capture=False, quiet=False):
@@ -82,6 +89,41 @@ def build(resource, output, palette="iphone"):
         run("gresource", "extract", temporary, reserved, capture=True)
         temporary.chmod(0o644)
         os.replace(temporary, output)
+
+
+def settings_text(palette):
+    return (f"{SETTINGS_MARKER}\n"
+            "[org/gnome/desktop/interface]\n"
+            f"accent-color='{GREETER_ACCENTS[palette]}'\n\n"
+            "[org/gnome/login-screen]\n"
+            "logo=''\n")
+
+
+def owns_settings():
+    try:
+        return not SETTINGS.is_symlink() and SETTINGS.read_text().startswith(SETTINGS_MARKER)
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def write_settings(palette):
+    """Set the sign-in screen's accent colour and hide the distribution logo."""
+    if not GDM_DCONF.is_dir():
+        print("GDM has no settings folder here, so the sign-in accent colour and logo are unchanged.")
+        return
+    if os.path.lexists(SETTINGS) and not owns_settings():
+        raise RuntimeError(f"{SETTINGS} exists and Darwin Glass did not write it. Move it aside first.")
+    with tempfile.NamedTemporaryFile("w", dir=GDM_DCONF, prefix=".darwin-glass-", delete=False) as scratch:
+        scratch.write(settings_text(palette))
+    os.chmod(scratch.name, 0o644)
+    os.replace(scratch.name, SETTINGS)
+
+
+def remove_settings():
+    if owns_settings():
+        SETTINGS.unlink()
+    elif os.path.lexists(SETTINGS):
+        print(f"Left {SETTINGS} in place: Darwin Glass did not write it.")
 
 
 def alternative(*, quiet=False):
@@ -151,7 +193,9 @@ def install(owner=None, palette="iphone"):
         run("update-alternatives", "--install", LINK, GROUP, DESTINATION, "1")
         registered = True
         run("update-alternatives", "--set", GROUP, DESTINATION)
+        write_settings(palette)
     except (Exception, KeyboardInterrupt):
+        remove_settings()
         if registered:
             if alternative()[0] == DESTINATION:
                 choose_previous(previous)
@@ -182,6 +226,7 @@ def remove(owner=None):
     if current == DESTINATION:
         choose_previous(previous)
     run("update-alternatives", "--remove", GROUP, DESTINATION)
+    remove_settings()
     DESTINATION.unlink(missing_ok=True)
     STATE.unlink()
     print("Darwin Glass greeter removed. The selected theme will appear the next time GDM starts.")
@@ -208,6 +253,7 @@ def sync(owner, palette):
     build(base, DESTINATION, palette)
     run("update-alternatives", "--install", LINK, GROUP, DESTINATION, "1")
     run("update-alternatives", "--set", GROUP, DESTINATION)
+    write_settings(palette)
     if previous.get("owner") is None:
         save_previous({**previous, "owner": owner})
     print("Darwin Glass greeter updated. It will appear the next time GDM starts.")
