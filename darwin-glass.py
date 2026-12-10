@@ -31,10 +31,12 @@ LEGACY_JOURNAL = STATE_HOME / "coastal-glass/installation.json"
 GG = "golden-gate-gnome@artdustudiolinux.dev"
 SPOTLIGHT = "spotlight@nin"
 WIDGETS = "darwin-glass-widgets@r316n-bd.github.io"
+EDGE_GLOW = "darwin-glass-effects@r316n-bd.github.io"
 TAHOE_DOCK_SOURCE = "dash2dock-lite@icedman.github.com"
 TAHOE_DOCK = "darwin-glass-tahoe-dock@r316n-bd.github.io"
 TAHOE_DOCK_SCHEMA = "org.gnome.shell.extensions.darwin-glass-tahoe-dock"
 SHELL = "/org/gnome/shell/"
+EDGE_GLOW_SETTINGS = SHELL + "extensions/darwin-glass-effects/"
 DESKTOP = "/org/gnome/desktop/"
 BACKGROUND_URIS = tuple(DESKTOP + "background/" + key for key in ("picture-uri", "picture-uri-dark"))
 WALLPAPER_URIS = (*BACKGROUND_URIS, DESKTOP + "screensaver/picture-uri")
@@ -434,6 +436,8 @@ def extension_lists(args, additions, reuse=()):
         suspend.append("search-light@icedman.github.com")
     if args.widgets:
         activate.append(WIDGETS)
+    if args.edge_glow:
+        activate.append(EDGE_GLOW)
     if args.disable_widgets:
         suspend.extend((WIDGETS, extras.GLASS_WIDGETS))
     if args.widgets or extras.GLASS_WIDGETS in additions:
@@ -794,6 +798,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         dirs.append(extensions / SPOTLIGHT)
     if args.widgets:
         dirs.append(extensions / WIDGETS)
+    if args.edge_glow:
+        dirs.append(extensions / EDGE_GLOW)
     dirs.extend(extensions / uuid for uuid in additions)
     if args.cursor:
         dirs.append(DATA / "icons" / extras.CURSOR_THEME)
@@ -855,6 +861,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             values[DESKTOP + "interface/font-name"] = args.font_name
             values[DESKTOP + "interface/document-font-name"] = args.font_name
             values[DESKTOP + "wm/preferences/titlebar-font"] = args.font_name
+        if args.edge_glow:
+            values[EDGE_GLOW_SETTINGS + "glow-enabled"] = True
         lists = extension_lists(args, additions, reuse)
         if args.expanded or args.app_grid:
             grid, folders = extras.app_grid_settings(run, DATA, with_folders=args.app_grid)
@@ -957,6 +965,9 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 extras.append_surface_styles(staging / WIDGETS, ROOT)
             extras.stage_shell_palette(staging / WIDGETS, palette, "widgets")
             staged_paths.append(staging / WIDGETS)
+        if args.edge_glow:
+            stage_extension(ROOT / "extensions" / EDGE_GLOW, staging / EDGE_GLOW, shell_version, EDGE_GLOW)
+            staged_paths.append(staging / EDGE_GLOW)
         for extension_id in additions:
             if extension_id == TAHOE_DOCK:
                 stage_extension(tahoe / "extensions" / TAHOE_DOCK_SOURCE,
@@ -1072,6 +1083,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             if extras.GLASS_WIDGETS in additions:
                 schema = staging / extras.GLASS_WIDGETS / "schemas" / "org.gnome.shell.extensions.liquidglass-widgets.gschema.xml"
                 values.update(extras.widget_settings(schema))
+        if args.edge_glow:
+            values[EDGE_GLOW_SETTINGS + "glow-enabled"] = True
         lists = extension_lists(args, additions, reuse)
         if args.expanded or args.app_grid:
             grid, folders = extras.app_grid_settings(run, DATA, with_folders=args.app_grid)
@@ -1235,6 +1248,8 @@ def setup(journal, install_parser):
         options.append("--light")
     print("  Glass adds a soft edge glow. 3D Tilt adds pointer-responsive depth. Holographic adds shifting color.")
     options.extend(("--effect", choose("Effects", EFFECTS, "glass")))
+    if choose("Screen-edge glow", ("off", "on"), "off") == "on":
+        options.append("--edge-glow")
     print("  iPhone pairs a Tahoe lake with cool blue. Ubuntu uses aubergine and orange. Cyber uses midnight tones and green.")
     options.extend(("--palette", choose("Colors", tuple(PALETTES), "iphone")))
     if choose("Glass opacity", ("normal", "solid"), "normal") == "solid":
@@ -1327,6 +1342,8 @@ def main(argv=None):
     install.add_argument("--keep-wallpaper", action="store_true", help="keep the current desktop wallpaper")
     install.add_argument("--spotlight", action=argparse.BooleanOptionalAction, default=None,
                          help="use Tahoe's Spotlight instead of overview search")
+    install.add_argument("--edge-glow", action="store_true",
+                         help="glow around the screen edges when the Overview opens (Ctrl+Alt+G plays it too)")
     install.add_argument("--widgets", choices=("clock", "calendar", "both", "none"),
                          help="add optional desktop widgets with independent toggles")
     install.add_argument("--expanded", action="store_true",
