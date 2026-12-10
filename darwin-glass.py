@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from urllib.parse import unquote, urlsplit
 import uuid
 
@@ -833,6 +834,13 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
     if install_qt_theme:
         dirs.append(qt_theme)
     for target in dirs:
+        if os.path.lexists(target) and args.replace_old and not args.dry_run and target in old_files:
+            # Leftovers from an earlier Darwin Glass install are moved aside, not deleted.
+            backup = DATA / "darwin-glass-backup" / time.strftime("%Y%m%d-%H%M%S") / target.name
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            target.rename(backup)
+            print(f"Moved the old {target.name} to {backup}")
+            continue
         if os.path.lexists(target) and not (args.dry_run and target in old_files):
             suggestion = ("Preserve or move this folder before continuing." if args.replace_old else
                           "Use --replace-old for leftover Darwin Glass files.")

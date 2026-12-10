@@ -73,7 +73,8 @@ if [ "$action" = "apply-update" ]; then
     else
         options=(--full --widgets both --solid --edge-glow)
     fi
-    if ! python3 darwin-glass.py install "${options[@]}" "$@"; then
+    # --replace-old moves leftover Darwin Glass folders aside, so a reinstall is not blocked by them.
+    if ! python3 darwin-glass.py install "${options[@]}" --replace-old "$@"; then
         if [ "$removed" = true ]; then
             echo "The previous installation was removed, but the new one did not finish." >&2
             echo "Fix the error above, then run ./install.sh install to set Darwin Glass up again." >&2
