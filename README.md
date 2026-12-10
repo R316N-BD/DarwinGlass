@@ -100,7 +100,7 @@ For a direct Desktop only install, use `install --full --no-system`. Install any
 sudo apt install git dconf-cli libglib2.0-bin libglib2.0-dev-bin gtk-update-icon-cache xz-utils python3 plymouth initramfs-tools
 ```
 
-Restart after installing. Darwin Glass saves the desktop changes during install and applies them the first time you sign in after the restart, so your desktop looks the same until then. For a smaller command-line install with Spotlight and both widgets, use:
+Restart after installing. Darwin Glass saves the desktop changes during install and applies them the first time you sign in after the restart, before GNOME Shell starts, so your desktop looks the same until then and Ubuntu's own dock never shows first. For a smaller command-line install with Spotlight and both widgets, use:
 
 ```sh
 python3 darwin-glass.py install --spotlight --widgets both

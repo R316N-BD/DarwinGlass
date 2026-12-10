@@ -18,7 +18,7 @@ All notable changes to Darwin Glass will be documented in this file.
 - GPL-3.0 licence, licence notes for bundled parts, contributing guide and issue templates.
 
 ### Changed
-- The desktop applies at your next sign-in instead of while GNOME Shell is running.
+- The desktop applies at your next sign-in, before GNOME Shell starts, instead of while GNOME Shell is running. Ubuntu's dock no longer shows for a moment first.
 - Extensions Darwin Glass installs are marked so GNOME's automatic extension updates leave them alone; use `./install.sh update` to get new versions.
 - `./install.sh update` keeps the options you chose last time and stops if removing the old installation fails.
 - Reinstalling moves leftover Darwin Glass folders aside, and a folder in the way is explained with the exact command to move it.

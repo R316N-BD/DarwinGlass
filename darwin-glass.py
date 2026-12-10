@@ -36,6 +36,11 @@ AUTOSTART = CONFIG / "autostart" / "darwin-glass-apply.desktop"
 LAUNCHER = DATA / "darwin-glass" / "apply-at-login.sh"
 CRASH_CHECK = DATA / "darwin-glass" / "check-at-login.sh"
 CRASH_AUTOSTART = CONFIG / "autostart" / "darwin-glass-crash-check.desktop"
+# The autostart entry runs after GNOME Shell has started, so the Ubuntu dock showed for
+# a moment before Darwin Glass replaced it. This user service applies the changes
+# before the shell starts; the autostart entry stays as the fallback.
+EARLY_APPLY = CONFIG / "systemd" / "user" / "darwin-glass-apply.service"
+EARLY_APPLY_HOOK = CONFIG / "systemd" / "user" / "graphical-session-pre.target.d" / "darwin-glass.conf"
 SPLASH_MANIFEST = Path("/usr/local/share/darwin-glass/splash/manifest.json")
 LEGACY_JOURNAL = STATE_HOME / "coastal-glass/installation.json"
 GG = "golden-gate-gnome@artdustudiolinux.dev"
@@ -1230,12 +1235,14 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             extras.atomic_write(LAUNCHER, launcher, 0o755)
             state["files"].append({"path": str(LAUNCHER), "before": None,
                                    "applied": extras.digest(launcher), "mode": 0o755})
-            autostart = autostart_entry().encode()
-            AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
-            extras.atomic_write(AUTOSTART, autostart, 0o644)
-            state["files"].append({"path": str(AUTOSTART), "before": None,
-                                   "applied": extras.digest(autostart), "mode": 0o644})
-            save(state)
+            for path, content in ((AUTOSTART, autostart_entry().encode()),
+                                  (EARLY_APPLY, early_apply_unit().encode()),
+                                  (EARLY_APPLY_HOOK, early_apply_hook().encode())):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                extras.atomic_write(path, content, 0o644)
+                state["files"].append({"path": str(path), "before": None,
+                                       "applied": extras.digest(content), "mode": 0o644})
+                save(state)
             # Runs at every sign-in while Darwin Glass is installed; remove deletes both files.
             for path, content, mode in ((CRASH_CHECK, crash_check_text().encode(), 0o755),
                                         (CRASH_AUTOSTART, crash_check_entry().encode(), 0o644)):
@@ -1337,6 +1344,26 @@ def autostart_entry():
         "NoDisplay=true\n"
         "X-GNOME-Autostart-enabled=true\n"
     )
+
+
+def early_apply_unit():
+    """A user service that applies the saved changes before GNOME Shell starts."""
+    return (
+        "[Unit]\n"
+        "Description=Apply the Darwin Glass desktop before GNOME Shell starts\n"
+        f"ConditionPathExists={PENDING}\n"
+        "Before=graphical-session-pre.target\n"
+        "\n"
+        "[Service]\n"
+        "Type=oneshot\n"
+        f'ExecStart="{LAUNCHER}"\n'
+        "TimeoutStartSec=90\n"
+    )
+
+
+def early_apply_hook():
+    """Makes the session's early target start the service. A plain file, so remove deletes it."""
+    return "[Unit]\nWants=darwin-glass-apply.service\n"
 
 
 def crash_check_text():
