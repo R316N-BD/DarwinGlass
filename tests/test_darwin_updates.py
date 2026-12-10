@@ -25,13 +25,13 @@ class UpdateCheckTests(unittest.TestCase):
         self.remote = base / "remote.git"
         self.work = base / "work"
         self.copy = base / "copy"
-        git("init", "-q", "--bare", "-b", "port-to-main", str(self.remote), cwd=base)
-        git("init", "-q", "-b", "port-to-main", str(self.work), cwd=base)
+        git("init", "-q", "--bare", "-b", "main", str(self.remote), cwd=base)
+        git("init", "-q", "-b", "main", str(self.work), cwd=base)
         (self.work / "a.txt").write_text("1")
         git("add", ".", cwd=self.work)
         git("commit", "-q", "-m", "one", cwd=self.work)
         git("remote", "add", "origin", str(self.remote), cwd=self.work)
-        git("push", "-q", "origin", "port-to-main", cwd=self.work)
+        git("push", "-q", "origin", "main", cwd=self.work)
         git("clone", "-q", str(self.remote), str(self.copy), cwd=base)
 
     def tearDown(self):
@@ -40,7 +40,7 @@ class UpdateCheckTests(unittest.TestCase):
     def publish(self, text):
         (self.work / "a.txt").write_text(text)
         git("commit", "-qam", text, cwd=self.work)
-        git("push", "-q", "origin", "port-to-main", cwd=self.work)
+        git("push", "-q", "origin", "main", cwd=self.work)
 
     def test_up_to_date_returns_zero(self):
         out = io.StringIO()
@@ -55,7 +55,7 @@ class UpdateCheckTests(unittest.TestCase):
         out = io.StringIO()
         with mock.patch("sys.stdout", new=out):
             self.assertEqual(updates.check(self.copy), 1)
-        self.assertIn("2 new changes on origin/port-to-main", out.getvalue())
+        self.assertIn("2 new changes on origin/main", out.getvalue())
         self.assertEqual((self.copy / "a.txt").read_text(), before, "check must never change the files")
 
     def test_unreachable_remote_is_a_clear_error_not_a_crash(self):

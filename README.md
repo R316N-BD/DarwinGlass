@@ -26,13 +26,15 @@ cd DarwinGlass
 
 ## Update
 
-Once installed, one command pulls the latest code, removes the current installation and installs again with the same options as `./install.sh full`:
+Once installed, one command pulls the latest code, removes the current installation and installs again with the options you chose last time:
 
 ```sh
 ./install.sh update
 ```
 
-If the pull fails, nothing is removed. The login screen is not touched by `update`.
+If the pull fails, nothing is removed. If removing the old installation fails, nothing new is installed. Your options are saved in `~/.local/share/darwin-glass/install-options.json`; without them, `update` uses `--full --widgets both --solid --edge-glow`. A Full install also puts the login screen theme back, so `update` may ask for your password. Sign out and back in, or restart, afterwards.
+
+GNOME updates extensions from extensions.gnome.org by itself. Darwin Glass marks the extensions it installs so those updates leave them alone; otherwise an update could undo Darwin Glass's fixes. Use `./install.sh update` to get new versions.
 
 ### Check for updates
 
@@ -50,7 +52,7 @@ python3 darwin-glass.py auto-updates status
 python3 darwin-glass.py auto-updates off
 ```
 
-The daily check is a user systemd timer named `darwin-glass-update`. `off` removes it. To change it, remove the old one with `sudo python3 darwin-greeter.py remove` and install it again. Log out and back in afterwards.
+The daily check is a user systemd timer named `darwin-glass-update`. `off` removes it. If you move your Darwin Glass folder, run `auto-updates on` again so the timer points to the new place.
 
 ## Install on Ubuntu
 

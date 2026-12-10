@@ -25,7 +25,7 @@ def behind_count(root):
     """
     code, upstream, _ = git(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
     if code != 0:
-        raise RuntimeError("This copy is not tracking a remote branch. Run: git branch --set-upstream-to origin/port-to-main")
+        raise RuntimeError("This copy is not tracking a remote branch. Run: git branch --set-upstream-to origin/main")
     code, _, error = git(root, "fetch", "--quiet")
     if code != 0:
         raise RuntimeError(f"Could not reach GitHub to check for updates: {error or 'fetch failed'}")
