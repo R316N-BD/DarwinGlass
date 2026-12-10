@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -32,6 +33,8 @@ JOURNAL = STATE / "installation.json"
 # Desktop changes wait here until the next sign-in, so the current desktop does not change during install.
 PENDING = DATA / "darwin-glass" / "pending-login.json"
 AUTOSTART = CONFIG / "autostart" / "darwin-glass-apply.desktop"
+LAUNCHER = DATA / "darwin-glass" / "apply-at-login.sh"
+SPLASH_MANIFEST = Path("/usr/local/share/darwin-glass/splash/manifest.json")
 LEGACY_JOURNAL = STATE_HOME / "coastal-glass/installation.json"
 GG = "golden-gate-gnome@artdustudiolinux.dev"
 SPOTLIGHT = "spotlight@nin"
@@ -51,6 +54,9 @@ WALLPAPER_URIS = (*BACKGROUND_URIS, DESKTOP + "screensaver/picture-uri")
 TAHOE_DOCK_SETTINGS = SHELL + "extensions/darwin-glass-tahoe-dock/"
 GG_SETTINGS = SHELL + "extensions/golden-gate-gnome/"
 WIDGET_SETTINGS = SHELL + "extensions/darwin-glass-widgets/"
+# Settings of Darwin Glass's own extensions. Remove deletes those extensions, so these go back
+# to their original values even when the extension rewrote them after it loaded.
+OWNED_EXTENSION_KEYS = (EDGE_GLOW_SETTINGS, TAHOE_DOCK_SETTINGS, GG_SETTINGS, WIDGET_SETTINGS)
 EXT_LISTS = ("enabled-extensions", "disabled-extensions")
 CONFLICTS = (
     "ubuntu-dock@ubuntu.com",
@@ -567,6 +573,9 @@ def rollback(state, journal=JOURNAL, interrupted=False):
             # Never applied, so the current value is still the original one.
             continue
         current = read_key(key)
+        if key.startswith(OWNED_EXTENSION_KEYS) and not interrupted and current != record["before"]:
+            write_key(key, record["before"])
+            continue
         if interrupted or current == record["applied"]:
             if current != record["before"]:
                 write_key(key, record["before"])
@@ -1161,6 +1170,10 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 pending["keys"][key] = variant(value)
                 save(state)
             write_pending(pending)
+            launcher = launcher_text().encode()
+            extras.atomic_write(LAUNCHER, launcher, 0o755)
+            state["files"].append({"path": str(LAUNCHER), "before": None,
+                                   "applied": extras.digest(launcher), "mode": 0o755})
             autostart = autostart_entry().encode()
             AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
             extras.atomic_write(AUTOSTART, autostart, 0o644)
@@ -1207,17 +1220,42 @@ def write_pending(pending):
     extras.atomic_write(PENDING, json.dumps(pending).encode(), 0o600)
 
 
+def launcher_text():
+    """Runs at sign-in. If this folder was moved or deleted, it says so instead of failing silently."""
+    script = shlex.quote(str(ROOT / "darwin-glass.py"))
+    python = shlex.quote(sys.executable)
+    return (
+        "#!/bin/sh\n"
+        "# Applies the Darwin Glass desktop at sign-in. Written by darwin-glass.py install.\n"
+        f"if [ -f {script} ]; then\n"
+        f"    exec {python} {script} apply-pending\n"
+        "fi\n"
+        "command -v notify-send >/dev/null 2>&1 && notify-send 'Darwin Glass' "
+        "'Reinstall Darwin Glass to finish the desktop setup.'\n"
+        "exit 1\n"
+    )
+
+
 def autostart_entry():
-    """A sign-in entry that applies the saved desktop changes once, then removes itself."""
+    """A sign-in entry that runs the launcher once after you sign in."""
     return (
         "[Desktop Entry]\n"
         "Type=Application\n"
         "Name=Darwin Glass\n"
         "Comment=Applies the Darwin Glass desktop after you sign in\n"
-        f'Exec="{sys.executable}" "{ROOT / "darwin-glass.py"}" apply-pending\n'
+        f'Exec="{LAUNCHER}"\n'
         "NoDisplay=true\n"
         "X-GNOME-Autostart-enabled=true\n"
     )
+
+
+def remove_boot_splash():
+    """Put back the boot splash that install set up. It needs root, so sudo asks for the password."""
+    if not SPLASH_MANIFEST.exists():
+        return
+    script = ROOT / "darwin-splash.py"
+    if subprocess.run(["sudo", sys.executable, str(script), "remove"], check=False).returncode:
+        print(f"Could not restore the boot splash. Run: sudo {sys.executable} {script} remove")
 
 
 def apply_pending(journal):
@@ -1285,6 +1323,7 @@ def restore(journal, state):
     if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
         raise RuntimeError("Run this from a terminal in your logged-in GNOME session.")
     rollback(state, journal, interrupted=state["phase"] != "installed")
+    remove_boot_splash()
     print("Previous settings restored. Log out and back in to unload the extensions.")
     if state.get("greeter"):
         print("Reboot to reload the restored Ubuntu sign-in theme.")

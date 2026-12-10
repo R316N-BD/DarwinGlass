@@ -104,7 +104,8 @@ def chained_argv(all_steps):
         raise ValueError("Nothing to run.")
     keep_approval = ("(while true; do sudo -n true; sleep 50; done) >/dev/null 2>&1 & "
                      "keeper=$!; trap 'kill $keeper 2>/dev/null' EXIT")
-    commands = ["sudo apt-get update"]
+    # A failed package-list refresh should not stop the install; the next steps report real problems.
+    commands = ["(sudo apt-get update || echo 'Could not refresh the package list. Continuing.')"]
     for step in chain:
         command = shlex.join(step.argv)
         if step.optional:
