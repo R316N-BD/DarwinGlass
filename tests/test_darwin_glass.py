@@ -226,7 +226,9 @@ class TestVisualCompleteness(unittest.TestCase):
                 ([], "1", True, "tilt", "", "iphone"),
                 (["setup"], "", False, "holographic", "ubuntu", "ubuntu"),
             ):
+                # An installed copy on the test machine would add a "replace old files?" question.
                 with self.subTest(choice=choice), \
+                     mock.patch.object(cg, "recoverable_paths", return_value=[]), \
                      mock.patch.object(cg, "locked_journal", return_value=contextlib.nullcontext(journal)), \
                      mock.patch.object(cg, "apply") as apply, \
                      mock.patch("builtins.input", side_effect=[choice, "light", effect, "off", color, "normal"]), \
@@ -709,6 +711,188 @@ class AppearanceTests(unittest.TestCase):
         self.assertNotIn("pending_preferences", self.inspect())
 
 
+class TestLauncherIcons(unittest.TestCase):
+    def test_reports_launchers_whose_icon_no_theme_provides(self):
+        import darwin_diagnostics
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            apps = home / ".local/share/applications"
+            theme = home / ".local/share/icons/Theme/apps/scalable"
+            apps.mkdir(parents=True)
+            theme.mkdir(parents=True)
+            (theme / "snap-store.svg").write_text("<svg/>")
+            entries = {"good": "snap-store", "old-theme": "apple-app-store",
+                       "gone-file": str(home / "removed.png"), "no-icon": ""}
+            for name, icon in entries.items():
+                (apps / f"{name}.desktop").write_text(f"[Desktop Entry]\nName={name}\nIcon={icon}\n")
+            self.assertEqual(darwin_diagnostics.missing_launcher_icons(home, data_dirs=[]), [
+                f"gone-file.desktop: {home / 'removed.png'}",
+                "old-theme.desktop: apple-app-store",
+            ])
+
+    def test_icon_overrides_match_launcher_ids_with_underscores(self):
+        self.assertTrue(cg.extras.icon_id_matches("github-desktop", "github_desktop"))
+        self.assertFalse(cg.extras.icon_id_matches("github-desktop", "github_desktopx"))
+
+
+class TestPatchedExtensionCode(unittest.TestCase):
+    """Build the patched extensions from the pinned sources, as install does, and check them."""
+
+    def stage(self, root):
+        import darwin_extras as ex
+        from darwin_palette import PALETTES
+        palette = PALETTES["iphone"]
+        golden = root / cg.GG
+        shutil.copytree(ROOT / "vendor/golden-gate/core/extension", golden)
+        cg.integrate_panel(golden)
+        ex.stage_battery_percentage(golden, cg.replace_once)
+        ex.stage_surface_effect(golden, ROOT, "glass", False, cg.replace_once)
+        ex.stage_golden_dock_interactions(golden, ROOT, cg.replace_once)
+        ex.stage_panel_palette(golden, palette, cg.replace_once)
+        ex.expand_dock(golden, ROOT / "appearance", cg.replace_once)
+        dock = root / cg.TAHOE_DOCK
+        shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
+        with mock.patch.object(cg, "run"):
+            cg.configure_tahoe_dock(dock, "glass", False)
+        spotlight = root / cg.SPOTLIGHT
+        shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.SPOTLIGHT, spotlight)
+        cg.integrate_spotlight(spotlight / "extension.js")
+        cg.stage_spotlight_effect(spotlight, "glass")
+        ex.stage_shell_palette(spotlight, palette, "spotlight")
+        own = [root / name for name in (cg.WIDGETS, cg.EDGE_GLOW, ex.LOCK)]
+        for folder in own:
+            shutil.copytree(ROOT / "extensions" / folder.name, folder)
+        return [golden, dock, spotlight, *own]
+
+    def test_patched_extensions_pass_the_install_checks(self):
+        import darwin_checks
+        gjs = shutil.which("gjs")
+        with tempfile.TemporaryDirectory() as directory:
+            folders = self.stage(Path(directory))
+            # The options every supported GNOME Shell accepts, so GNOME 50 is covered.
+            results = darwin_checks.check_extensions(folders, darwin_checks.COMMON_CHROME_OPTIONS,
+                                                     gjs=gjs or "")
+        self.assertEqual(results, {})
+        if not gjs:
+            self.skipTest("gjs is not installed, so syntax was not checked")
+
+    def test_checks_catch_the_mistakes_that_crashed_gnome_50(self):
+        import darwin_checks
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory) / "broken@example"
+            folder.mkdir()
+            (folder / "extension.js").write_text(
+                "import St from 'gi://St';\n"
+                "// GLib.timeout_add is mentioned only in a comment\n"
+                "const where = GLib.get_home_dir();\n"
+                "Main.layoutManager.addChrome(actor, {\n"
+                "    affectsStruts: false,\n"
+                "    ...(old ? {affectsInputRegion: true} : {}),\n"
+                "    affectsInputRegion: true,\n"
+                "});\n"
+                "export const read = (Shell, file) => Shell.get_file_contents_utf8_sync(file);\n")
+            (folder / "prefs.js").write_text("const broken = ;\n")
+            problems = darwin_checks.check_extension(folder, darwin_checks.COMMON_CHROME_OPTIONS)
+        self.assertEqual(problems, [
+            "broken@example/extension.js:7: uses the window option 'affectsInputRegion', "
+            "which this GNOME Shell does not accept",
+            "broken@example/extension.js:3: uses GLib without importing it",
+        ])
+
+    @unittest.skipUnless(shutil.which("gjs"), "gjs is not installed")
+    def test_syntax_check_reports_errors_without_running_the_code(self):
+        import darwin_checks
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            marker = folder / "ran"
+            good = folder / "good.js"
+            good.write_text(f"import GLib from 'gi://GLib';\nGLib.file_set_contents('{marker}', 'x');\n")
+            bad = folder / "bad.js"
+            bad.write_text("export const x = 1;\nconst broken = ;\n")
+            self.assertIsNone(darwin_checks.syntax_error(good))
+            self.assertFalse(marker.exists())
+            self.assertIn("SyntaxError", darwin_checks.syntax_error(bad))
+
+    def test_install_stops_only_for_extensions_darwin_glass_patches(self):
+        results = {cg.GG: ["golden.js:1: uses GLib without importing it"],
+                   "other@example": ["other.js:2: uses St without importing it"]}
+        with mock.patch("darwin_checks.check_extensions", return_value=results), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            with self.assertRaisesRegex(RuntimeError, "Stopped before changing anything(.|\\n)*golden.js:1"):
+                cg.check_staged_extensions([])
+        self.assertIn("Note: other@example", output.getvalue())
+        with mock.patch("darwin_checks.check_extensions", return_value={"other@example": ["x"]}), \
+             contextlib.redirect_stdout(io.StringIO()):
+            cg.check_staged_extensions([])
+
+
+class TestCrashNotice(unittest.TestCase):
+    JOURNAL_LINES = (
+        "Darwin Glass: Tahoe dock failed to become usable. Switching to the backup dock.\n"
+        "GNOME Shell crashed with signal 11\n"
+        "== Stack trace for context 0x1 ==\n"
+        "#0   7ffc b   file:///home/q/.local/share/gnome-shell/extensions/golden-gate-gnome@artdustudiolinux.dev/modules/topbar.js:1916 (x @ 291)\n"
+        "#1   7ffc b   file:///home/q/.local/share/gnome-shell/extensions/golden-gate-gnome@artdustudiolinux.dev/modules/topbar.js:2071 (x @ 28)\n"
+        "#5   63a7 i   resource:///org/gnome/shell/ui/init.js:20 (x @ 48)\n"
+        "GNOME Shell crashed with signal 6\n"
+    )
+
+    def test_reads_each_crash_and_the_extensions_in_its_trace(self):
+        import darwin_diagnostics
+        self.assertEqual(darwin_diagnostics.shell_crashes(self.JOURNAL_LINES), [
+            {"signal": 11, "extensions": ["golden-gate-gnome@artdustudiolinux.dev"]},
+            {"signal": 6, "extensions": []},
+        ])
+
+    def run_check(self, switch_states, choice=None, phase="installed", crashes=()):
+        import darwin_diagnostics
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "installation.json"
+            journal.write_text(json.dumps({"phase": phase}))
+            sleeps = []
+            with mock.patch.object(darwin_diagnostics, "extensions_switched_off", side_effect=switch_states), \
+                 mock.patch.object(darwin_diagnostics, "shell_crashes", return_value=list(crashes)), \
+                 mock.patch.object(darwin_diagnostics, "crash_marker", return_value=bool(crashes)), \
+                 mock.patch.object(cg, "notify", return_value=choice) as notify, \
+                 mock.patch.object(cg, "run") as run, \
+                 mock.patch.object(cg, "write_diagnostics", return_value=Path("/tmp/report.txt")):
+                self.assertEqual(cg.crash_check(journal, wait=10, interval=5, sleep=sleeps.append), 0)
+            return notify, run, sleeps
+
+    def test_offers_to_turn_extensions_back_on_after_a_crash(self):
+        crash = {"signal": 11, "extensions": ["golden-gate-gnome@artdustudiolinux.dev"]}
+        notify, run, sleeps = self.run_check([False, True], choice="on", crashes=[crash])
+        self.assertEqual(sleeps, [5])
+        title, body, actions = notify.call_args.args
+        self.assertIn("GNOME Shell crashed", body)
+        self.assertIn("golden-gate-gnome@artdustudiolinux.dev", body)
+        self.assertEqual([name for name, _ in actions], ["on", "report"])
+        run.assert_called_once_with("gsettings", "set", "org.gnome.shell", "disable-user-extensions", "false")
+
+    def test_saving_a_report_says_where_it_is(self):
+        notify, run, _ = self.run_check([True], choice="report")
+        run.assert_not_called()
+        self.assertIn("/tmp/report.txt", notify.call_args_list[-1].args[1])
+
+    def test_stays_quiet_while_extensions_stay_on(self):
+        notify, run, sleeps = self.run_check([False, False, False])
+        notify.assert_not_called()
+        self.assertEqual(sleeps, [5, 5])
+
+    def test_does_nothing_unless_darwin_glass_is_installed(self):
+        notify, _, sleeps = self.run_check([True], phase="installing")
+        notify.assert_not_called()
+        self.assertEqual(sleeps, [])
+
+    def test_sign_in_entry_runs_the_check_and_survives_a_moved_folder(self):
+        script = cg.crash_check_text()
+        self.assertIn("crash-check", script)
+        self.assertTrue(script.rstrip().endswith("exit 0"))
+        self.assertIn(f'Exec="{cg.CRASH_CHECK}"', cg.crash_check_entry())
+        install = inspect.getsource(cg.apply_desktop)
+        self.assertIn("(CRASH_AUTOSTART, crash_check_entry().encode(), 0o644)", install)
+
+
 class TestGnome50Compatibility(unittest.TestCase):
     def test_staged_tahoe_dock_imports_glib_wherever_it_is_used(self):
         # A missing import made the dock fail, then GNOME Shell crashed while switching docks.
@@ -721,6 +905,14 @@ class TestGnome50Compatibility(unittest.TestCase):
                 text = script.read_text()
                 if re.search(r"\bGLib\.", text):
                     self.assertRegex(text, r"import GLib from 'gi://GLib';", script.name)
+
+    def test_golden_top_bar_shows_gnome_battery_percentage(self):
+        # Golden Gate hides GNOME's indicators, where the percentage text lives.
+        source = inspect.getsource(cg.extras.stage_battery_percentage)
+        self.assertIn("quick._system?._percentageLabel", source)
+        self.assertIn("this._batteryButton.add_child(this._darwinBatteryBox);", source)
+        self.assertIn("extras.stage_battery_percentage(staging / GG, replace_once)",
+                      inspect.getsource(cg.apply_desktop))
 
     def test_golden_dock_patch_drops_the_option_gnome_50_rejects(self):
         source = inspect.getsource(cg.extras.stage_golden_dock_interactions)

@@ -34,6 +34,8 @@ JOURNAL = STATE / "installation.json"
 PENDING = DATA / "darwin-glass" / "pending-login.json"
 AUTOSTART = CONFIG / "autostart" / "darwin-glass-apply.desktop"
 LAUNCHER = DATA / "darwin-glass" / "apply-at-login.sh"
+CRASH_CHECK = DATA / "darwin-glass" / "check-at-login.sh"
+CRASH_AUTOSTART = CONFIG / "autostart" / "darwin-glass-crash-check.desktop"
 SPLASH_MANIFEST = Path("/usr/local/share/darwin-glass/splash/manifest.json")
 LEGACY_JOURNAL = STATE_HOME / "coastal-glass/installation.json"
 GG = "golden-gate-gnome@artdustudiolinux.dev"
@@ -189,8 +191,17 @@ def check_environment():
     def _extensions_enabled():
         value = run("gsettings", "get", "org.gnome.shell",
                     "disable-user-extensions", capture=True).strip()
-        return (value != "true", "user extensions enabled" if value != "true"
-                else "Enable extensions in GNOME Extensions, then rerun the installer.")
+        if value != "true":
+            return True, "user extensions enabled"
+        from darwin_diagnostics import crash_marker, shell_crashes
+        crashes = shell_crashes()
+        if crashes or crash_marker():
+            named = ", ".join(crashes[-1]["extensions"]) if crashes else ""
+            return False, ("GNOME Shell crashed and turned extensions off"
+                           + (f" (crash trace names {named})" if named else "")
+                           + ". Run python3 darwin-glass.py diagnose for details, then turn them back on with: "
+                           "gsettings set org.gnome.shell disable-user-extensions false")
+        return False, "Enable extensions in GNOME Extensions, then rerun the installer."
 
     def _network():
         import socket
@@ -264,6 +275,9 @@ def configure_tahoe_dock(extension, effect, reduced_motion):
     replace_once(schema, SHELL + "extensions/dash2dock-lite/", TAHOE_DOCK_SETTINGS)
     schema.rename(schema.with_name(f"{TAHOE_DOCK_SCHEMA}.gschema.xml"))
     replace_once(extension / "preferences/keys.js", original_schema, TAHOE_DOCK_SCHEMA)
+    # Upstream uses Clutter in extension.js without importing it.
+    replace_once(extension / "extension.js", "import St from 'gi://St';\n",
+                 "import St from 'gi://St';\nimport Clutter from 'gi://Clutter';\n")
     extras.stage_tahoe_dock_effects(extension, ROOT, effect, reduced_motion, replace_once)
 
 
@@ -550,7 +564,9 @@ def write_diagnostics(output=None):
 
     extensions = (TAHOE_DOCK, TAHOE_DOCK_SOURCE, GG, SPOTLIGHT, extras.LOCK,
                   "ubuntu-dock@ubuntu.com", "dash-to-dock@micxgx.gmail.com", "ding@rastersoft.com")
-    print(f"Diagnostics saved to {save_report(report(ROOT, installation, wallpapers, extensions), output)}")
+    saved = save_report(report(ROOT, installation, wallpapers, extensions), output)
+    print(f"Diagnostics saved to {saved}")
+    return saved
 
 
 def rollback(state, journal=JOURNAL, interrupted=False):
@@ -990,6 +1006,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         golden = source("golden-gate", staging, args.sources)
         stage_extension(golden / "core/extension", staging / GG, shell_version, GG)
         integrate_panel(staging / GG)
+        extras.stage_battery_percentage(staging / GG, replace_once)
         extras.stage_surface_effect(staging / GG, ROOT, args.effect, args.reduced_motion, replace_once)
         extras.stage_golden_dock_interactions(staging / GG, ROOT, replace_once)
         extras.stage_panel_palette(staging / GG, palette, replace_once)
@@ -1151,6 +1168,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             lists.update(folders)
         for key, (_, after) in lists.items():
             values[key] = after
+        check_staged_extensions([path for path in staged_paths if "@" in path.name])
         owner = uuid.uuid4().hex
         state = {"phase": "installing", "owner": owner, "effect": args.effect, "palette": args.palette,
                  "dock": "tahoe" if tahoe_dock else "golden-gate",
@@ -1200,6 +1218,14 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             state["files"].append({"path": str(AUTOSTART), "before": None,
                                    "applied": extras.digest(autostart), "mode": 0o644})
             save(state)
+            # Runs at every sign-in while Darwin Glass is installed; remove deletes both files.
+            for path, content, mode in ((CRASH_CHECK, crash_check_text().encode(), 0o755),
+                                        (CRASH_AUTOSTART, crash_check_entry().encode(), 0o644)):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                extras.atomic_write(path, content, mode)
+                state["files"].append({"path": str(path), "before": None,
+                                       "applied": extras.digest(content), "mode": mode})
+                save(state)
             if install_greeter:
                 state["greeter"] = True
                 save(state)
@@ -1240,6 +1266,32 @@ def write_pending(pending):
     extras.atomic_write(PENDING, json.dumps(pending).encode(), 0o600)
 
 
+# Extensions Darwin Glass builds or edits. A problem in one of these stops the install;
+# a problem in an untouched third-party extension is only reported.
+PATCHED_EXTENSIONS = {GG, TAHOE_DOCK, SPOTLIGHT, WIDGETS, EDGE_GLOW, extras.LOCK, extras.ORBIT}
+
+
+def check_staged_extensions(folders):
+    """Stop before anything changes if patched extension code would fail in GNOME Shell."""
+    import darwin_checks
+    print("Checking the extension code before installing it...", flush=True)
+    results = darwin_checks.check_extensions(folders)
+    blocking = {name: problems for name, problems in results.items() if name in PATCHED_EXTENSIONS}
+    for name, problems in results.items():
+        if name not in blocking:
+            print(f"Note: {name} may not work fully on this GNOME Shell:")
+            print("\n".join(f"  {problem}" for problem in problems))
+    if blocking:
+        lines = "\n".join(f"  {problem}" for problems in blocking.values() for problem in problems)
+        raise RuntimeError(
+            "Stopped before changing anything: extension code Darwin Glass prepared would fail "
+            "in this GNOME Shell and could crash it at sign-in.\n"
+            f"{lines}\n"
+            "Run git pull for a fixed version, or report this at "
+            "https://github.com/R316N-BD/DarwinGlass/issues with the lines above."
+        )
+
+
 def launcher_text():
     """Runs at sign-in. If this folder was moved or deleted, it says so instead of failing silently."""
     script = shlex.quote(str(ROOT / "darwin-glass.py"))
@@ -1267,6 +1319,111 @@ def autostart_entry():
         "NoDisplay=true\n"
         "X-GNOME-Autostart-enabled=true\n"
     )
+
+
+def crash_check_text():
+    """Runs at sign-in. Does nothing if this folder was moved or deleted."""
+    script = shlex.quote(str(ROOT / "darwin-glass.py"))
+    python = shlex.quote(sys.executable)
+    return (
+        "#!/bin/sh\n"
+        "# Tells you if GNOME turns extensions off. Written by darwin-glass.py install.\n"
+        f"[ -f {script} ] && exec {python} {script} crash-check\n"
+        "exit 0\n"
+    )
+
+
+def crash_check_entry():
+    return (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Darwin Glass crash check\n"
+        "Comment=Tells you if GNOME Shell crashes and turns extensions off\n"
+        f'Exec="{CRASH_CHECK}"\n'
+        "NoDisplay=true\n"
+        "X-GNOME-Autostart-enabled=true\n"
+    )
+
+
+def notify(title, body, actions=(), wait=3600):
+    """Show a desktop notification. With actions, returns the chosen action's name, or None.
+
+    Talks to GNOME's notification service over D-Bus directly: notify-send can lose the
+    buttons when it is routed through a desktop portal.
+    """
+    try:
+        import gi
+        from gi.repository import Gio, GLib
+    except ImportError:
+        if shutil.which("notify-send"):
+            subprocess.run(["notify-send", "--app-name=Darwin Glass", "--icon=dialog-warning", title, body],
+                           check=False)
+        else:
+            print(f"{title}: {body}")
+        return None
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    flat = [part for action in actions for part in action]
+    hints = {"urgency": GLib.Variant("y", 2)}  # critical: stays until you act on it
+    loop, chosen, notification = GLib.MainLoop(), [], []
+
+    def on_signal(_connection, _sender, _path, _interface, signal, parameters, _data):
+        values = parameters.unpack()
+        if not notification or values[0] != notification[0]:
+            return
+        if signal == "ActionInvoked":
+            chosen.append(values[1])
+        loop.quit()
+
+    subscription = bus.signal_subscribe(None, "org.freedesktop.Notifications", None,
+                                        "/org/freedesktop/Notifications", None,
+                                        Gio.DBusSignalFlags.NONE, on_signal, None)
+    try:
+        notification.append(bus.call_sync(
+            "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications", "Notify",
+            GLib.Variant("(susssasa{sv}i)", ("Darwin Glass", 0, "dialog-warning", title, body, flat, hints, -1)),
+            GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, -1, None).unpack()[0])
+        if actions:
+            GLib.timeout_add_seconds(wait, loop.quit)
+            loop.run()
+    except GLib.Error as error:
+        print(f"{title}: {body} ({error.message})")
+    finally:
+        bus.signal_unsubscribe(subscription)
+    return chosen[0] if chosen else None
+
+
+def crash_check(journal, wait=120, interval=5, sleep=time.sleep):
+    """At sign-in: if GNOME turns extensions off, say why the desktop changed and offer fixes."""
+    from darwin_diagnostics import crash_marker, extensions_switched_off, shell_crashes
+    try:
+        if json.loads(journal.read_text()).get("phase") != "installed":
+            return 0
+    except (OSError, ValueError, AttributeError):
+        return 0
+    # Extensions load a few seconds after sign-in, and a crash can follow, so keep watching briefly.
+    checks = max(0, wait // interval)
+    for attempt in range(checks + 1):
+        if extensions_switched_off():
+            break
+        if attempt == checks:
+            return 0
+        sleep(interval)
+    crashes = shell_crashes()
+    if crashes or crash_marker():
+        named = ", ".join(crashes[-1]["extensions"]) if crashes else ""
+        body = ("GNOME Shell crashed, so GNOME turned all extensions off. That is why the dock "
+                "and top bar are missing." + (f" The crash happened in {named}." if named else ""))
+    else:
+        body = "Extensions are turned off, so the Darwin Glass dock and top bar are not running."
+    choice = notify("Darwin Glass: extensions are off", body,
+                    (("on", "Turn extensions back on"), ("report", "Save a report")))
+    if choice == "on":
+        run("gsettings", "set", "org.gnome.shell", "disable-user-extensions", "false")
+    elif choice == "report":
+        saved = write_diagnostics()
+        notify("Darwin Glass report saved", f"{saved}\nAttach it when you report the problem.")
+    return 0
 
 
 def remove_boot_splash():
@@ -1565,6 +1722,7 @@ def main(argv=None):
                          help='interface font, for example "SF Pro Display 11" (needs --font-dir)')
     actions.add_parser("remove", help="restore previous settings and remove installed assets")
     actions.add_parser("apply-pending", help=argparse.SUPPRESS)
+    actions.add_parser("crash-check", help=argparse.SUPPRESS)
     actions.add_parser("status", help="show the installation state")
     args = parser.parse_args(argv)
     if args.action is None:
@@ -1585,6 +1743,9 @@ def main(argv=None):
         if args.action == "diagnose":
             write_diagnostics(args.output)
             return 0
+        if args.action == "crash-check":
+            # Not under the installation lock: it waits at sign-in and must not block install or remove.
+            return crash_check(JOURNAL)
         if args.action == "settings":
             return open_settings()
         if args.action == "check-updates":

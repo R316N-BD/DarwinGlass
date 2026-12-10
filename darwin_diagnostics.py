@@ -72,6 +72,102 @@ def shell_events():
     return events or ["No matching events in this boot."]
 
 
+CRASH_LINE = re.compile(r"GNOME Shell crashed with signal (\d+)")
+EXTENSION_IN_TRACE = re.compile(r"/gnome-shell/extensions/([^/\s]+)/")
+
+
+def extensions_switched_off():
+    """True when GNOME's master switch has every user extension turned off."""
+    return capture("gsettings", "get", "org.gnome.shell", "disable-user-extensions") == "true"
+
+
+def crash_marker():
+    """GNOME Shell writes this file when it turns extensions off after crashing."""
+    return Path(f"/run/user/{os.getuid()}/gnome-shell-disable-extensions").exists()
+
+
+def shell_crashes(raw=None):
+    """GNOME Shell crashes this boot: the signal and the extensions in each crash's stack trace."""
+    if raw is None:
+        raw = capture("journalctl", "--user", "-b", "--no-pager", "--output=cat", "_COMM=gnome-shell")
+    crashes = []
+    lines = (raw or "").splitlines()
+    for index, line in enumerate(lines):
+        crash = CRASH_LINE.search(line)
+        if not crash:
+            continue
+        extensions = []
+        for frame in lines[index + 1:index + 40]:
+            if CRASH_LINE.search(frame):
+                break
+            for uuid in EXTENSION_IN_TRACE.findall(frame):
+                if uuid not in extensions:
+                    extensions.append(uuid)
+        crashes.append({"signal": int(crash[1]), "extensions": extensions})
+    return crashes
+
+
+def crash_summary():
+    """Plain-language lines about the extensions switch and any GNOME Shell crash this boot."""
+    off = extensions_switched_off()
+    crashes = shell_crashes()
+    lines = []
+    if off:
+        cause = " after GNOME Shell crashed" if crashes or crash_marker() else ""
+        lines.append(f"Extensions are turned off{cause}, so the Darwin Glass dock and top bar are not running.")
+        lines.append("Turn them back on: gsettings set org.gnome.shell disable-user-extensions false")
+    else:
+        lines.append("Extensions are turned on.")
+    for crash in crashes:
+        named = ", ".join(crash["extensions"]) or "no extension named in the stack trace"
+        lines.append(f"GNOME Shell crashed (signal {crash['signal']}): {named}")
+    if not crashes:
+        lines.append("No GNOME Shell crash this boot.")
+    return lines
+
+
+def icon_names(folders):
+    """Every icon name available in these folders, as file names without extension."""
+    names = set()
+    for folder in folders:
+        for _parent, _dirs, files in os.walk(folder):
+            names.update(name.rsplit(".", 1)[0] for name in files
+                         if name.endswith((".svg", ".png", ".xpm", ".svgz")))
+    return names
+
+
+def missing_launcher_icons(home=None, data_dirs=None):
+    """Your own launchers whose icon no installed theme provides (shown as a 'missing' symbol)."""
+    home = Path(home or Path.home())
+    data_dirs = data_dirs if data_dirs is not None else [
+        Path(path) for path in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if path]
+    launchers = home / ".local/share/applications"
+    if not launchers.is_dir():
+        return []
+    available = None
+    missing = []
+    for launcher in sorted(launchers.glob("*.desktop")):
+        try:
+            text = launcher.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        icon = re.search(r"(?m)^Icon=(.+)$", text)
+        if not icon or not icon[1].strip():
+            continue
+        icon = icon[1].strip()
+        if icon.startswith("/"):
+            found = Path(icon).is_file()
+        else:
+            if available is None:
+                available = icon_names([home / ".local/share/icons", home / ".icons",
+                                        *(folder / "icons" for folder in data_dirs),
+                                        *(folder / "pixmaps" for folder in data_dirs)])
+            found = icon in available
+        if not found:
+            missing.append(f"{launcher.name}: {icon}")
+    return missing
+
+
 def report(root, installation, wallpapers, extension_ids):
     distro = "unavailable"
     with contextlib.suppress(OSError):
@@ -99,6 +195,12 @@ def report(root, installation, wallpapers, extension_ids):
         "Wallpaper and sign-in",
         *(f"{key}: {value}" for key, value in wallpapers.items()),
         f"Ubuntu sign-in theme: {greeter_summary()}",
+        "",
+        "GNOME Shell crashes and the extensions switch",
+        *crash_summary(),
+        "",
+        "Your launchers with missing icons (they show a 'missing' symbol in the dock and app grid)",
+        *(missing_launcher_icons() or ["none"]),
         "",
         "Relevant GNOME events (counts from recent matching user-journal lines this boot)",
         *shell_events(),
