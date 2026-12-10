@@ -701,10 +701,13 @@ class TestCompletePreset(unittest.TestCase):
         greeter_spec.loader.exec_module(greeter)
         for name, palette in cg.PALETTES.items():
             with self.subTest(palette=name):
-                wallpaper = ROOT / "assets" / palette.wallpaper
-                self.assertTrue(wallpaper.is_file())
-                self.assertEqual(greeter.GREETER_PALETTES[name][0], palette.wallpaper)
+                greeter_wallpaper = greeter.GREETER_PALETTES[name][0]
+                self.assertTrue((ROOT / "assets" / greeter_wallpaper).is_file())
+                if name != "iphone":
+                    # iphone's sign-in picture is intentionally different (the penguin).
+                    self.assertEqual(greeter_wallpaper, palette.wallpaper)
         self.assertEqual(cg.PALETTES["iphone"].wallpaper, "darwin-glass-tahoe.jpg")
+        self.assertEqual(greeter.GREETER_PALETTES["iphone"][0], "darwin-glass-greeter-penguin.jpg")
 
     def test_palette_preserves_an_explicit_accent_override(self):
         with mock.patch.object(cg, "apply") as apply:
