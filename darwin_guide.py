@@ -161,7 +161,7 @@ def launch_guide(root=None):
 
             buttons = Gtk.Box(spacing=8, halign=Gtk.Align.END)
             self.box.append(buttons)
-            if self.index > 0:
+            if self.index > 0 and step.key != "restart":
                 buttons.append(self._button("Back", self._back))
             if step.argv:
                 buttons.append(self._button("Run this step", lambda *_: self._run(step.argv),
@@ -169,10 +169,10 @@ def launch_guide(root=None):
             if step.key == "check":
                 buttons.append(self._button("Check for updates", lambda *_: self._run(
                     [python_for_guide(), "darwin-glass.py", "check-updates"])))
-                buttons.append(self._button("Run everything", lambda *_: self._run(chained_argv(all_steps))))
+                buttons.append(self._button("Run everything", self._run_everything))
             if step.key == "restart":
                 buttons.append(self._button("Restart now", lambda *_: self._run(["systemctl", "reboot"])))
-            if self.index < total - 1:
+            if self.index < total - 1 and step.key != "restart":
                 label = "Skip" if step.optional else "Next"
                 buttons.append(self._button(label, self._next))
             else:
@@ -190,6 +190,13 @@ def launch_guide(root=None):
         def _run(self, argv):
             error = open_in_terminal(argv)
             self.status.set_text(error or "Opened in a terminal. Watch it for prompts, then press Next.")
+
+        def _run_everything(self, *_):
+            # Everything runs in one terminal, so the guide goes straight to the restart step.
+            error = open_in_terminal(chained_argv(all_steps))
+            self.index = len(all_steps) - 1
+            self._show()
+            self.status.set_text(error or "Running in a terminal. Restart when it finishes.")
 
         def _next(self, *_):
             self.index = min(self.index + 1, len(all_steps) - 1)
