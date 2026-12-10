@@ -893,6 +893,25 @@ class TestCrashNotice(unittest.TestCase):
         self.assertIn("(CRASH_AUTOSTART, crash_check_entry().encode(), 0o644)", install)
 
 
+class TestUpdateSafety(unittest.TestCase):
+    def test_staged_extensions_are_pinned_above_published_versions(self):
+        # GNOME Shell's own updater once replaced Darwin Glass's Just Perfection (37 -> 38).
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "staged"
+            with mock.patch.object(cg, "run"):
+                cg.stage_extension(ROOT / "vendor/tahoe/extensions/just-perfection-desktop@just-perfection",
+                                   target, "50", "just-perfection-desktop@just-perfection")
+            values = json.loads((target / "metadata.json").read_text())
+        self.assertEqual(values["version"], cg.PINNED_EXTENSION_VERSION)
+        self.assertEqual(values["version-name"], "37 (Darwin Glass)")
+
+    def test_update_reads_saved_options_before_removing(self):
+        script = (ROOT / "install.sh").read_text()
+        update = script[script.index('if [ "$action" = "apply-update" ]'):]
+        self.assertLess(update.index("install-options.json"), update.index("darwin-glass.py remove"))
+        self.assertIn("if ! python3 darwin-glass.py remove; then", update)
+
+
 class TestGnome50Compatibility(unittest.TestCase):
     def test_staged_tahoe_dock_imports_glib_wherever_it_is_used(self):
         # A missing import made the dock fail, then GNOME Shell crashed while switching docks.
