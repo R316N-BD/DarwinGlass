@@ -438,12 +438,20 @@ def icon_id_matches(app, name):
     return re.search(r"(?<![a-z0-9])" + re.escape(app) + r"(?![a-z0-9])", name)
 
 
+def desktop_files(folder):
+    # A folder this account cannot list is skipped, not allowed to stop the install.
+    try:
+        return sorted(folder.glob("*.desktop"))
+    except OSError:
+        return []
+
+
 def icon_overrides(changes, data, app_dirs, staged_icons, installed_icons):
     candidates = {}
     for folder in app_dirs:
         if not folder.is_dir():
             continue
-        for path in sorted(folder.glob("*.desktop")):
+        for path in desktop_files(folder):
             name = path.stem.casefold()
             if path.name in candidates or not any(icon_id_matches(app, name) for app in ICON_NAMES):
                 continue
@@ -460,7 +468,10 @@ def icon_overrides(changes, data, app_dirs, staged_icons, installed_icons):
             continue
         target = data / "applications" / name
         old, mode = capture_file(target)
-        entry = old if old is not None else source.read_bytes()
+        try:
+            entry = old if old is not None else source.read_bytes()
+        except OSError:
+            continue
         content = entry.decode("utf-8")
         section = re.search(r"(?m)^\[Desktop Entry\]\s*\n(?P<body>.*?)(?=^\[|\Z)", content, re.S)
         if not section:
@@ -1178,7 +1189,7 @@ def app_grid_settings(run, data, with_folders=False):
     installed = {}
     for root in directories:
         if root.is_dir():
-            for path in root.glob("*.desktop"):
+            for path in desktop_files(root):
                 installed.setdefault(path.name, path)
     values = {}
     lists = {}
