@@ -3,20 +3,26 @@
 from contextlib import ExitStack, contextmanager
 import argparse
 import ast
+import base64
 import errno
 import fcntl
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from urllib.parse import unquote, urlsplit
 import uuid
 
-import darwin_extras as extras
+# The helper modules live in lib/, so the top of the repository stays readable.
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+
+import darwin_extras as extras  # noqa: E402
 import darwin_system as system
 from darwin_palette import GNOME_ACCENTS, PALETTES, rgb
 
@@ -27,20 +33,40 @@ CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
 STATE_HOME = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
 STATE = STATE_HOME / "darwin-glass"
 JOURNAL = STATE / "installation.json"
+# Desktop changes wait here until the next sign-in, so the current desktop does not change during install.
+PENDING = DATA / "darwin-glass" / "pending-login.json"
+AUTOSTART = CONFIG / "autostart" / "darwin-glass-apply.desktop"
+LAUNCHER = DATA / "darwin-glass" / "apply-at-login.sh"
+CRASH_CHECK = DATA / "darwin-glass" / "check-at-login.sh"
+CRASH_AUTOSTART = CONFIG / "autostart" / "darwin-glass-crash-check.desktop"
+# The autostart entry runs after GNOME Shell has started, so the Ubuntu dock showed for
+# a moment before Darwin Glass replaced it. This user service applies the changes
+# before the shell starts; the autostart entry stays as the fallback.
+EARLY_APPLY = CONFIG / "systemd" / "user" / "darwin-glass-apply.service"
+EARLY_APPLY_HOOK = CONFIG / "systemd" / "user" / "graphical-session-pre.target.d" / "darwin-glass.conf"
+SPLASH_MANIFEST = Path("/usr/local/share/darwin-glass/splash/manifest.json")
 LEGACY_JOURNAL = STATE_HOME / "coastal-glass/installation.json"
 GG = "golden-gate-gnome@artdustudiolinux.dev"
 SPOTLIGHT = "spotlight@nin"
 WIDGETS = "darwin-glass-widgets@r316n-bd.github.io"
+EDGE_GLOW = "darwin-glass-effects@r316n-bd.github.io"
+# Interface font used when the repo's fonts/ folder is picked up automatically. Check the
+# family name with: fc-scan --format "%{family}\n" fonts/<file>
+REPO_FONT_NAME = "SF Pro Text 11"
 TAHOE_DOCK_SOURCE = "dash2dock-lite@icedman.github.com"
 TAHOE_DOCK = "darwin-glass-tahoe-dock@r316n-bd.github.io"
 TAHOE_DOCK_SCHEMA = "org.gnome.shell.extensions.darwin-glass-tahoe-dock"
 SHELL = "/org/gnome/shell/"
+EDGE_GLOW_SETTINGS = SHELL + "extensions/darwin-glass-effects/"
 DESKTOP = "/org/gnome/desktop/"
 BACKGROUND_URIS = tuple(DESKTOP + "background/" + key for key in ("picture-uri", "picture-uri-dark"))
 WALLPAPER_URIS = (*BACKGROUND_URIS, DESKTOP + "screensaver/picture-uri")
 TAHOE_DOCK_SETTINGS = SHELL + "extensions/darwin-glass-tahoe-dock/"
 GG_SETTINGS = SHELL + "extensions/golden-gate-gnome/"
 WIDGET_SETTINGS = SHELL + "extensions/darwin-glass-widgets/"
+# Settings of Darwin Glass's own extensions. Remove deletes those extensions, so these go back
+# to their original values even when the extension rewrote them after it loaded.
+OWNED_EXTENSION_KEYS = (EDGE_GLOW_SETTINGS, TAHOE_DOCK_SETTINGS, GG_SETTINGS, WIDGET_SETTINGS)
 EXT_LISTS = ("enabled-extensions", "disabled-extensions")
 CONFLICTS = (
     "ubuntu-dock@ubuntu.com",
@@ -66,19 +92,27 @@ SOURCES = {
     "user-themes": ("GNOME/gnome-shell-extensions", "c981667a97cbd9ef3a743b00803467b843e65c85",
                     ["/extensions/user-theme/", "/COPYING"]),
     "whitesur": ("vinceliuice/WhiteSur-gtk-theme", "99247ecd219bdc1c7409baff062b4aafcf1102a7",
-                  ["/release/WhiteSur-Dark.tar.xz", "/release/WhiteSur-Light.tar.xz", "/COPYING"]),
+                  ["/release/WhiteSur-Dark.tar.xz", "/release/WhiteSur-Light.tar.xz",
+                  "/release/WhiteSur-Dark-solid.tar.xz", "/release/WhiteSur-Light-solid.tar.xz", "/COPYING"]),
     "icons": ("vinceliuice/WhiteSur-icon-theme", "73d8040da51a9ed74e47c7366e7e9ff437601a5c",
               ["/install.sh", "/src/", "/links/", "/COPYING", "/AUTHORS"]),
     "cursors": ("vinceliuice/MacTahoe-icon-theme", "839848b9a8a38a92a6936e30c4abe35cc6f2546d",
                 ["/cursors/dist-dark/", "/cursors/LICENSE"]),
+    "wobbly": ("hermes83/compiz-windows-effect", "891f3721a9f8935e6f8b2b01948e0394af2dce48",
+               ["/extension.js", "/prefs.js", "/settings_data.js", "/metadata.json", "/LICENSE",
+                "/src/", "/schemas/"]),
     "fonts": ("google/fonts", "1179807583d55291a13604e30b6affd988d08bb4",
               ["/ofl/inter/", "/ofl/jetbrainsmono/"]),
 }
 COMMANDS = ("gnome-shell", "gnome-extensions", "gsettings", "dconf", "git", "bash",
             "tar", "xz", "gtk-update-icon-cache", "glib-compile-schemas")
 SUPPORTED_SHELLS = {"48", "49", "50", "51"}
-EFFECTS = ("glass", "tilt", "holographic")
+EFFECTS = ("glass", "tilt", "holographic", extras.COMBINED_EFFECT)
 MIN_FREE_BYTES = 500 * 1024 * 1024
+
+
+WALLPAPER_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
+FONT_TYPES = {".otf", ".ttf"}
 
 
 def run(*args, capture=False, cwd=None):
@@ -168,8 +202,17 @@ def check_environment():
     def _extensions_enabled():
         value = run("gsettings", "get", "org.gnome.shell",
                     "disable-user-extensions", capture=True).strip()
-        return (value != "true", "user extensions enabled" if value != "true"
-                else "Enable extensions in GNOME Extensions, then rerun the installer.")
+        if value != "true":
+            return True, "user extensions enabled"
+        from darwin_diagnostics import crash_marker, shell_crashes
+        crashes = shell_crashes()
+        if crashes or crash_marker():
+            named = ", ".join(crashes[-1]["extensions"]) if crashes else ""
+            return False, ("GNOME Shell crashed and turned extensions off"
+                           + (f" (crash trace names {named})" if named else "")
+                           + ". Run python3 darwin-glass.py diagnose for details, then turn them back on with: "
+                           "gsettings set org.gnome.shell disable-user-extensions false")
+        return False, "Enable extensions in GNOME Extensions, then rerun the installer."
 
     def _network():
         import socket
@@ -195,6 +238,12 @@ def check_environment():
 
 def source(name, staging, local, selection=None):
     slug, revision, patterns = SOURCES[name]
+    vendored = ROOT / "vendor" / name
+    if local is None and (vendored / "PINNED").is_file():
+        # Vendored copies ship in this repo, so installs need no network access.
+        if (vendored / "PINNED").read_text().split() != [slug, revision]:
+            raise RuntimeError(f"Vendored {name} does not match the pinned revision.")
+        return vendored
     checkout = local / name if local else staging / ("source-" + name)
     if local is None:
         print(f"Fetching {slug} at {revision[:9]}", flush=True)
@@ -211,15 +260,64 @@ def source(name, staging, local, selection=None):
     return checkout
 
 
+# GNOME Shell updates extensions from extensions.gnome.org by itself and swaps the new
+# version in when it restarts. That replaced Darwin Glass's Just Perfection once, which
+# dropped the ownership marker, so remove kept it and the next install stopped. It would
+# also undo every patch in Golden Gate. No published version is this high.
+PINNED_EXTENSION_VERSION = 999999
+
+
+def pin_extension_version(metadata):
+    values = json.loads(metadata.read_text())
+    original = values.get("version")
+    values["version"] = PINNED_EXTENSION_VERSION
+    if original is not None:
+        # Extension Manager shows version-name, so keep the real version visible.
+        values.setdefault("version-name", f"{original} (Darwin Glass)")
+    metadata.write_text(json.dumps(values, indent=2) + "\n")
+
+
 def stage_extension(src, dst, shell, expected_uuid, *, configure=None):
     meta = json.loads((src / "metadata.json").read_text())
     if meta["uuid"] != expected_uuid or shell not in meta["shell-version"]:
         raise RuntimeError(f"{expected_uuid} does not declare compatibility with GNOME {shell}.")
-    shutil.copytree(src, dst, symlinks=True, ignore=shutil.ignore_patterns("gschemas.compiled"))
+    shutil.copytree(src, dst, symlinks=True, ignore=shutil.ignore_patterns("gschemas.compiled", "locale"))  # English text only
     if configure:
         configure(dst)
+    pin_extension_version(dst / "metadata.json")
     if (dst / "schemas").is_dir():
         run("glib-compile-schemas", "--strict", dst / "schemas")
+
+
+TAHOE_MONITORS_CHANGED = """      'monitors-changed',
+      () => {
+        this._updateMultiMonitorPreference();
+      },
+"""
+# With fractional scaling, changing the display scale only emits monitors-changed: the
+# St scale factor the dock listens to stays 1. Upstream then kept the dock at the old
+# size, so it glitched until you signed out. Rebuild it at the new size instead.
+TAHOE_MONITORS_REBUILD = """      'monitors-changed',
+      () => {
+        this._updateMultiMonitorPreference();
+        this._updateLayout();
+        this.recreateAllDocks();
+        this.animate({ refresh: true });
+      },
+"""
+
+TAHOE_FIND_ICONS = """    _findIcons() {
+      if (this._icons && !this._dragging) {
+"""
+# Rebuilding the dock destroys the old one while its launch-bounce animation can still be
+# running. That animation then asks the destroyed dock for its icons, this.dash is null,
+# and the error makes the watchdog give up on the dock. A destroyed dock has no icons.
+TAHOE_FIND_ICONS_SAFE = """    _findIcons() {
+      if (!this.dash) {
+        return [];
+      }
+      if (this._icons && !this._dragging) {
+"""
 
 
 def configure_tahoe_dock(extension, effect, reduced_motion):
@@ -237,6 +335,11 @@ def configure_tahoe_dock(extension, effect, reduced_motion):
     replace_once(schema, SHELL + "extensions/dash2dock-lite/", TAHOE_DOCK_SETTINGS)
     schema.rename(schema.with_name(f"{TAHOE_DOCK_SCHEMA}.gschema.xml"))
     replace_once(extension / "preferences/keys.js", original_schema, TAHOE_DOCK_SCHEMA)
+    # Upstream uses Clutter in extension.js without importing it.
+    replace_once(extension / "extension.js", "import St from 'gi://St';\n",
+                 "import St from 'gi://St';\nimport Clutter from 'gi://Clutter';\n")
+    replace_once(extension / "extension.js", TAHOE_MONITORS_CHANGED, TAHOE_MONITORS_REBUILD)
+    replace_once(extension / "dock.js", TAHOE_FIND_ICONS, TAHOE_FIND_ICONS_SAFE)
     extras.stage_tahoe_dock_effects(extension, ROOT, effect, reduced_motion, replace_once)
 
 
@@ -319,7 +422,7 @@ import {registerSpotlightActions} from './darwin-glass-actions.js';""")
 def stage_spotlight_effect(extension, effect):
     popup = extension / "lib/popup/widget/spotlightPopup.js"
     replace_once(popup, "style_class: 'spotlight-container',",
-                 f"style_class: 'spotlight-container darwin-effect-{effect}',")
+                 f"style_class: 'spotlight-container {extras.effect_classes(effect)}',")
     extras.append_surface_styles(extension, ROOT)
 
 
@@ -364,7 +467,7 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
         "dock-liquid-glass-bounce": not gentle,
         "dock-blur-sigma": 0 if gentle else 16,
         "dock-launch-animation": not gentle,
-        "dock-minimize-effect": "none" if gentle else "genie",
+        "dock-minimize-effect": "none" if gentle or getattr(args, "genie", False) else "genie",
         "dock-minimize-genie-duration": 430.0,
         "hide-native-dash": False,
         "animation-profile": "none" if gentle else "dynamic",
@@ -375,6 +478,8 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
         channels = rgb(extras.ACCENTS[args.accent][2 if args.light else 1])
         tint = (*(channel / 255 for channel in channels), dock_opacity)
         values.update({TAHOE_DOCK_SETTINGS + key: value for key, value in {
+            # Hands Magic Lamp the dock icon, so the genie lands on the right app.
+            "lamp-app-animation": bool(getattr(args, "genie", False)),
             "dock-location": 0,
             "panel-mode": False,
             "autohide-dash": False,
@@ -424,6 +529,8 @@ def extension_lists(args, additions, reuse=()):
         suspend.append("search-light@icedman.github.com")
     if args.widgets:
         activate.append(WIDGETS)
+    if args.edge_glow:
+        activate.append(EDGE_GLOW)
     if args.disable_widgets:
         suspend.extend((WIDGETS, extras.GLASS_WIDGETS))
     if args.widgets or extras.GLASS_WIDGETS in additions:
@@ -521,7 +628,9 @@ def write_diagnostics(output=None):
 
     extensions = (TAHOE_DOCK, TAHOE_DOCK_SOURCE, GG, SPOTLIGHT, extras.LOCK,
                   "ubuntu-dock@ubuntu.com", "dash-to-dock@micxgx.gmail.com", "ding@rastersoft.com")
-    print(f"Diagnostics saved to {save_report(report(ROOT, installation, wallpapers, extensions), output)}")
+    saved = save_report(report(ROOT, installation, wallpapers, extensions), output)
+    print(f"Diagnostics saved to {saved}")
+    return saved
 
 
 def rollback(state, journal=JOURNAL, interrupted=False):
@@ -540,7 +649,13 @@ def rollback(state, journal=JOURNAL, interrupted=False):
     if firefox and not interrupted:
         extras.restore_firefox_preference(firefox)
     for key, record in reversed(list(state["keys"].items())):
+        if record.get("pending"):
+            # Never applied, so the current value is still the original one.
+            continue
         current = read_key(key)
+        if key.startswith(OWNED_EXTENSION_KEYS) and not interrupted and current != record["before"]:
+            write_key(key, record["before"])
+            continue
         if interrupted or current == record["applied"]:
             if current != record["before"]:
                 write_key(key, record["before"])
@@ -574,6 +689,7 @@ def rollback(state, journal=JOURNAL, interrupted=False):
         print("Cleared wallpaper settings that pointed to missing or removed Darwin Glass files.")
     for target in owned_paths:
         shutil.rmtree(target)
+    PENDING.unlink(missing_ok=True)
     journal.unlink()
 
 
@@ -629,6 +745,28 @@ def recoverable_paths():
     return [path for path in dict.fromkeys([*known, *marked]) if os.path.lexists(path)]
 
 
+def occupied_error(target, replace_old):
+    """Explain a folder that blocks the install, naming it and giving the command to move it aside."""
+    name = target.name
+    try:
+        name = json.loads((target / "metadata.json").read_text()).get("name") or name
+    except (OSError, ValueError, AttributeError):
+        pass
+    leftovers = HOME / "darwin-glass-leftovers"
+    move = f"mkdir -p {shlex.quote(str(leftovers))} && mv {shlex.quote(str(target))} {shlex.quote(str(leftovers))}/"
+    if replace_old:
+        # --replace-old already moved every folder an earlier Darwin Glass install left behind.
+        cause = (f"{name} is already installed at {target}, and Darwin Glass did not install it. "
+                 "Darwin Glass needs to put its own copy there.")
+    else:
+        cause = (f"Something is already installed at {target}. If an earlier Darwin Glass install "
+                 "left it, run the install again with --replace-old.")
+    return RuntimeError(
+        f"{cause}\nTo move it aside and keep it, run:\n  {move}\n"
+        f"Then install again. After you remove Darwin Glass, you can move it back from {leftovers}."
+    )
+
+
 @contextmanager
 def back_up_old_files(paths, dry_run):
     if dry_run:
@@ -662,6 +800,38 @@ def back_up_old_files(paths, dry_run):
             except OSError as error:
                 print(f"Could not restore {path}: {error}. The backup remains at {destination}.")
         raise
+
+
+INSTALL_OPTIONS = DATA / "darwin-glass" / "install-options.json"
+
+
+def collapse_options(options):
+    """Keep one copy of each option; a later value replaces an earlier one.
+
+    install.sh update appends your new choices after the saved ones, so without this
+    every changed choice (such as --effect) would be saved again on top of the old one.
+    """
+    pairs = []
+    index = 0
+    while index < len(options):
+        option = options[index]
+        value = None
+        if (option.startswith("--") and "=" not in option and index + 1 < len(options)
+                and not options[index + 1].startswith("--")):
+            value = options[index + 1]
+            index += 1
+        index += 1
+        pairs = [pair for pair in pairs if pair[0] != option] + [(option, value)]
+    return [item for option, value in pairs for item in ((option,) if value is None else (option, value))]
+
+
+def save_install_options(options):
+    """Remember the flags of the last successful install, so an update reinstalls the same way."""
+    kept = collapse_options([option for option in options if option not in ("--replace-old", "--dry-run")])
+    INSTALL_OPTIONS.parent.mkdir(parents=True, exist_ok=True)
+    temporary = INSTALL_OPTIONS.with_suffix(".tmp")
+    temporary.write_text(json.dumps(kept), encoding="utf-8")
+    os.replace(temporary, INSTALL_OPTIONS)
 
 
 def apply(args):
@@ -710,6 +880,16 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
     wallpaper = DATA / "darwin-glass" / palette.wallpaper
     accent = extras.ACCENTS[args.accent][0]
     base_theme = f"{'Tahoe' if args.app_theme == 'tahoe' else 'WhiteSur'}-{color}"
+    if args.app_theme != "tahoe" and args.solid:
+        # --solid selects WhiteSur's solid variant, which is less see-through.
+        base_theme += "-solid"
+    if args.font_dir and not args.font_name:
+        raise RuntimeError('--font-dir also needs --font-name, for example "SF Pro Display 11".')
+    fonts_user = sorted(path for path in args.font_dir.iterdir() if path.suffix.lower() in (".otf", ".ttf")) if args.font_dir else []
+    if args.font_dir and not fonts_user:
+        raise RuntimeError(f"No .otf or .ttf fonts found in {args.font_dir}.")
+    font_target = DATA / "fonts" / "darwin-glass" if fonts_user else None
+
     theme = f"Darwin-Glass-{base_theme}"
     icon_base = "Darwin-Glass-WhiteSur"
     icon = f"{icon_base}-{color.lower()}"
@@ -732,7 +912,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         else:
             print("The installed AppIndicator extension does not declare support for this GNOME version.")
     if args.expanded:
-        additions.append(extras.ORBIT)
+        additions.extend((extras.ORBIT, extras.JUST_PERFECTION))
         if not args.reduced_motion:
             additions.append(extras.BLUR)
             if not args.disable_widgets:
@@ -745,6 +925,13 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             additions.append(extras.ROUNDED)
         else:
             print("Rounded corners declare GNOME 48–50; skipped on this Shell.")
+    if args.genie:
+        additions.append(extras.MAGIC_LAMP)
+    if args.wobbly:
+        if shell_version in {"49", "50", "51"}:
+            additions.append(extras.WOBBLY)
+        else:
+            print("Wobbly windows declare GNOME 49–51; skipped on this Shell.")
     if args.shell_theme:
         existing = extras.compatible_extension(search_dirs, (extras.USER_THEME,), shell_version)
         if existing:
@@ -755,7 +942,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             print("Install the User Themes extension for this GNOME version to enable the optional Shell theme.")
     use_shell_theme = extras.USER_THEME in (*additions, *reuse)
     build_user_themes_51 = shell_version == "51" and extras.USER_THEME in additions
-    tahoe_extensions = [uuid for uuid in additions if uuid != extras.LOCK
+    tahoe_extensions = [uuid for uuid in additions if uuid not in (extras.LOCK, extras.WOBBLY)
                         and (uuid != extras.USER_THEME or not build_user_themes_51)]
     flatpak_configs = extras.flatpak_configs(HOME, run) if args.flatpak_gtk else []
     use_mactahoe = args.app_theme == "tahoe" or args.expanded or use_shell_theme or bool(flatpak_configs)
@@ -774,6 +961,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         dirs.append(extensions / SPOTLIGHT)
     if args.widgets:
         dirs.append(extensions / WIDGETS)
+    if args.edge_glow:
+        dirs.append(extensions / EDGE_GLOW)
     dirs.extend(extensions / uuid for uuid in additions)
     if args.cursor:
         dirs.append(DATA / "icons" / extras.CURSOR_THEME)
@@ -783,10 +972,18 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
     if install_qt_theme:
         dirs.append(qt_theme)
     for target in dirs:
+        if os.path.lexists(target) and args.replace_old and not args.dry_run and target in old_files:
+            # Leftovers from an earlier Darwin Glass install are moved aside, not deleted.
+            backup = DATA / "darwin-glass-backup" / time.strftime("%Y%m%d-%H%M%S") / target.name
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            target.rename(backup)
+            print(f"Moved the old {target.name} to {backup}")
+            continue
         if os.path.lexists(target) and not (args.dry_run and target in old_files):
-            suggestion = ("Preserve or move this folder before continuing." if args.replace_old else
-                          "Use --replace-old for leftover Darwin Glass files.")
-            raise RuntimeError(f"An existing installation occupies {target}. {suggestion}")
+            raise occupied_error(target, args.replace_old)
+
+    if font_target and os.path.lexists(font_target):
+        raise occupied_error(font_target, args.replace_old)
 
     if args.dry_run:
         print("Darwin Glass dry run — no changes will be made.\n")
@@ -807,6 +1004,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             planned.discard("cursors")
         if not args.fonts:
             planned.discard("fonts")
+        if extras.WOBBLY not in additions:
+            planned.discard("wobbly")
         if args.sources:
             print(f"Would use local sources: {args.sources}")
         else:
@@ -817,6 +1016,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             print(f"  {target}")
         if args.fonts:
             print(f"  {DATA}/fonts/ (Inter + JetBrains Mono, user-space)")
+        if font_target:
+            print(f"  {font_target}/ (your fonts, for this user account)")
         values = settings(args, theme, icon, wallpaper, tahoe_dock)
         if args.expanded:
             print("\nExpanded modules configure GTK4, Firefox, the lock screen, icon overrides, blur and widgets during staging.")
@@ -826,6 +1027,12 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             values[DESKTOP + "interface/cursor-theme"] = extras.CURSOR_THEME
         if args.fonts:
             values.update(extras.FONT_SETTINGS)
+        if font_target:
+            values[DESKTOP + "interface/font-name"] = args.font_name
+            values[DESKTOP + "interface/document-font-name"] = args.font_name
+            values[DESKTOP + "wm/preferences/titlebar-font"] = args.font_name
+        if args.edge_glow:
+            values[EDGE_GLOW_SETTINGS + "glow-enabled"] = True
         lists = extension_lists(args, additions, reuse)
         if args.expanded or args.app_grid:
             grid, folders = extras.app_grid_settings(run, DATA, with_folders=args.app_grid)
@@ -887,9 +1094,13 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 raise RuntimeError(f"WhiteSur did not build the expected icon theme {name}.")
         assets = staging / "wallpaper"
         shutil.copytree(ROOT / "assets", assets)
+        if args.wallpaper:
+            shutil.copy2(args.wallpaper, assets / wallpaper_name)
         golden = source("golden-gate", staging, args.sources)
         stage_extension(golden / "core/extension", staging / GG, shell_version, GG)
         integrate_panel(staging / GG)
+        extras.stage_battery_percentage(staging / GG, replace_once)
+        extras.stage_safe_panel_restore(staging / GG, replace_once)
         extras.stage_surface_effect(staging / GG, ROOT, args.effect, args.reduced_motion, replace_once)
         extras.stage_golden_dock_interactions(staging / GG, ROOT, replace_once)
         extras.stage_panel_palette(staging / GG, palette, replace_once)
@@ -922,10 +1133,13 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             stage_extension(ROOT / "extensions" / WIDGETS, staging / WIDGETS, shell_version, WIDGETS)
             if args.effect != "glass":
                 replace_once(staging / WIDGETS / "extension.js", "style_class: 'darwin-glass-widgets',",
-                             f"style_class: 'darwin-glass-widgets darwin-effect-{args.effect}',")
+                             f"style_class: 'darwin-glass-widgets {extras.effect_classes(args.effect)}',")
                 extras.append_surface_styles(staging / WIDGETS, ROOT)
             extras.stage_shell_palette(staging / WIDGETS, palette, "widgets")
             staged_paths.append(staging / WIDGETS)
+        if args.edge_glow:
+            stage_extension(ROOT / "extensions" / EDGE_GLOW, staging / EDGE_GLOW, shell_version, EDGE_GLOW)
+            staged_paths.append(staging / EDGE_GLOW)
         for extension_id in additions:
             if extension_id == TAHOE_DOCK:
                 stage_extension(tahoe / "extensions" / TAHOE_DOCK_SOURCE,
@@ -938,6 +1152,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 checkout = source("user-themes", staging, args.sources)
                 extension_source = staging / "built-user-themes"
                 build_user_themes(checkout, extension_source)
+            elif extension_id == extras.WOBBLY:
+                extension_source = source("wobbly", staging, args.sources)
             else:
                 root = ROOT if extension_id == extras.LOCK else tahoe
                 extension_source = root / "extensions" / extension_id
@@ -965,6 +1181,15 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             shutil.copytree(selected_theme / "gnome-shell", staged_theme_dir / "gnome-shell", symlinks=True)
             shutil.copy2(license_file, staged_theme_dir / "COPYING")
             staged_paths.append(staged_theme_dir)
+
+        if font_target:
+            # Fonts are copied into their own folder so removal can delete them.
+            staged_fonts = staging / "fonts"
+            staged_fonts.mkdir()
+            for font in fonts_user:
+                shutil.copy2(font, staged_fonts / font.name)
+            dirs.append(font_target)
+            staged_paths.append(staged_fonts)
 
         files = []
         if flatpak_configs:
@@ -1007,6 +1232,10 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             values.update(extras.rounded_settings())
         if use_shell_theme:
             values[SHELL + "extensions/user-theme/name"] = f"Tahoe-{color}"
+        if font_target:
+            values[DESKTOP + "interface/font-name"] = args.font_name
+            values[DESKTOP + "interface/document-font-name"] = args.font_name
+            values[DESKTOP + "wm/preferences/titlebar-font"] = args.font_name
         if args.expanded:
             extras.copy_gtk(releases, assets / "mactahoe-gtk4", license_file, palette, accent)
             liner = tahoe / "icons/MacOS-Like-Dark/apps/scalable/Liner.svg"
@@ -1019,11 +1248,15 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             values.update(extras.desktop_settings(run, DATA))
             values[SHELL + "extensions/global-menu/hide-app-name"] = True
             values[SHELL + "extensions/global-menu/hide-workspace-indicator"] = False
+            # macOS has no Activities button, so hide GNOME's.
+            values[SHELL + "extensions/just-perfection/activities-button"] = False
             if extras.BLUR in additions:
                 values.update(extras.blur_settings(tahoe / "configs/extensions.dconf"))
             if extras.GLASS_WIDGETS in additions:
                 schema = staging / extras.GLASS_WIDGETS / "schemas" / "org.gnome.shell.extensions.liquidglass-widgets.gschema.xml"
-                values.update(extras.widget_settings(schema))
+                values.update(extras.widget_settings(schema, getattr(args, "weather", None)))
+        if args.edge_glow:
+            values[EDGE_GLOW_SETTINGS + "glow-enabled"] = True
         lists = extension_lists(args, additions, reuse)
         if args.expanded or args.app_grid:
             grid, folders = extras.app_grid_settings(run, DATA, with_folders=args.app_grid)
@@ -1031,6 +1264,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             lists.update(folders)
         for key, (_, after) in lists.items():
             values[key] = after
+        check_staged_extensions([path for path in staged_paths if "@" in path.name])
         owner = uuid.uuid4().hex
         state = {"phase": "installing", "owner": owner, "effect": args.effect, "palette": args.palette,
                  "dock": "tahoe" if tahoe_dock else "golden-gate",
@@ -1046,31 +1280,49 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 if os.path.lexists(target):
                     raise RuntimeError(f"Destination appeared during installation: {target}")
                 publish_directory(staged, target)
+            pending = {"keys": {}, "files": []}
             for change in files:
                 target = Path(change["path"])
-                current, mode = extras.capture_file(target)
+                current, _ = extras.capture_file(target)
                 expected = change["before"]
                 if expected != extras.encode(current):
                     raise RuntimeError(f"Configuration changed while staging {target}.")
-                content = change["data"]
-                state["files"].append({key: value for key, value in change.items() if key != "data"})
+                # Saved now, written at the next sign-in, so the current desktop does not change.
+                pending["files"].append({"path": change["path"], "mode": change["mode"],
+                                         "data": extras.encode(change["data"])})
+                state["files"].append({**{key: value for key, value in change.items() if key != "data"},
+                                       "pending": True})
                 save(state)
-                extras.atomic_write(target, content, mode)
-            if args.fonts and shutil.which("fc-cache"):
-                run("fc-cache", "-f", str(DATA / "fonts"))
             for key, value in values.items():
-                change = {"before": read_key(key), "applied": None}
+                change = {"before": read_key(key), "applied": None, "pending": True}
                 if key in lists:
                     before, after = lists[key]
                     change["members"] = {
                         item: item in before for item in sorted(set(before) ^ set(after))
                     }
                 state["keys"][key] = change
+                pending["keys"][key] = variant(value)
                 save(state)
-                write_key(key, variant(value))
-                change["applied"] = read_key(key)
-                if change["applied"] is None:
-                    raise RuntimeError(f"dconf could not persist {key}.")
+            write_pending(pending)
+            launcher = launcher_text().encode()
+            extras.atomic_write(LAUNCHER, launcher, 0o755)
+            state["files"].append({"path": str(LAUNCHER), "before": None,
+                                   "applied": extras.digest(launcher), "mode": 0o755})
+            for path, content in ((AUTOSTART, autostart_entry().encode()),
+                                  (EARLY_APPLY, early_apply_unit().encode()),
+                                  (EARLY_APPLY_HOOK, early_apply_hook().encode())):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                extras.atomic_write(path, content, 0o644)
+                state["files"].append({"path": str(path), "before": None,
+                                       "applied": extras.digest(content), "mode": 0o644})
+                save(state)
+            # Runs at every sign-in while Darwin Glass is installed; remove deletes both files.
+            for path, content, mode in ((CRASH_CHECK, crash_check_text().encode(), 0o755),
+                                        (CRASH_AUTOSTART, crash_check_entry().encode(), 0o644)):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                extras.atomic_write(path, content, mode)
+                state["files"].append({"path": str(path), "before": None,
+                                       "applied": extras.digest(content), "mode": mode})
                 save(state)
             if install_greeter:
                 state["greeter"] = True
@@ -1078,10 +1330,22 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 system.change_greeter("install", owner, palette=args.palette)
             state["phase"] = "installed"
             save(state)
-        except (Exception, KeyboardInterrupt):
-            rollback(state, interrupted=True)
+        except (Exception, KeyboardInterrupt) as failure:
+            try:
+                rollback(state, interrupted=True)
+            except Exception as cleanup:
+                # Rollback can refuse to run (for example, Firefox is open). Report both
+                # errors so the original cause is not hidden. The journal is kept, so
+                # `setup` -> restore can finish the cleanup later.
+                raise RuntimeError(
+                    f"Install failed ({type(failure).__name__}: {failure}). "
+                    f"Automatic cleanup also failed: {cleanup}. "
+                    "Fix the problem above, then run setup and choose restore."
+                ) from failure
             raise
-    print("Darwin Glass installed. Log out and back in to load the new Shell extensions.")
+    if font_target and shutil.which("fc-cache"):
+        subprocess.run(["fc-cache", "-f", str(font_target)], check=False)
+    print("Darwin Glass installed. Restart to finish: the desktop applies at your next sign-in.")
     if install_greeter:
         print("Reboot to load the new Ubuntu sign-in theme.")
     if args.spotlight:
@@ -1093,6 +1357,241 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         print("Restart Firefox to load its Darwin Glass toolbar.")
     if args.widgets:
         print("Toggle each widget in GNOME Extensions → Darwin Glass Widgets → Preferences.")
+
+
+def write_pending(pending):
+    PENDING.parent.mkdir(parents=True, exist_ok=True)
+    extras.atomic_write(PENDING, json.dumps(pending).encode(), 0o600)
+
+
+# Extensions Darwin Glass builds or edits. A problem in one of these stops the install;
+# a problem in an untouched third-party extension is only reported.
+PATCHED_EXTENSIONS = {GG, TAHOE_DOCK, SPOTLIGHT, WIDGETS, EDGE_GLOW, extras.LOCK, extras.ORBIT}
+
+
+def check_staged_extensions(folders):
+    """Stop before anything changes if patched extension code would fail in GNOME Shell."""
+    import darwin_checks
+    print("Checking the extension code before installing it...", flush=True)
+    results = darwin_checks.check_extensions(folders)
+    blocking = {name: problems for name, problems in results.items() if name in PATCHED_EXTENSIONS}
+    for name, problems in results.items():
+        if name not in blocking:
+            print(f"Note: {name} may not work fully on this GNOME Shell:")
+            print("\n".join(f"  {problem}" for problem in problems))
+    if blocking:
+        lines = "\n".join(f"  {problem}" for problems in blocking.values() for problem in problems)
+        raise RuntimeError(
+            "Stopped before changing anything: extension code Darwin Glass prepared would fail "
+            "in this GNOME Shell and could crash it at sign-in.\n"
+            f"{lines}\n"
+            "Run git pull for a fixed version, or report this at "
+            "https://github.com/R316N-BD/DarwinGlass/issues with the lines above."
+        )
+
+
+def launcher_text():
+    """Runs at sign-in. If this folder was moved or deleted, it says so instead of failing silently."""
+    script = shlex.quote(str(ROOT / "darwin-glass.py"))
+    python = shlex.quote(sys.executable)
+    return (
+        "#!/bin/sh\n"
+        "# Applies the Darwin Glass desktop at sign-in. Written by darwin-glass.py install.\n"
+        f"if [ -f {script} ]; then\n"
+        f"    exec {python} {script} apply-pending\n"
+        "fi\n"
+        "command -v notify-send >/dev/null 2>&1 && notify-send 'Darwin Glass' "
+        "'Reinstall Darwin Glass to finish the desktop setup.'\n"
+        "exit 1\n"
+    )
+
+
+def autostart_entry():
+    """A sign-in entry that runs the launcher once after you sign in."""
+    return (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Darwin Glass\n"
+        "Comment=Applies the Darwin Glass desktop after you sign in\n"
+        f'Exec="{LAUNCHER}"\n'
+        "NoDisplay=true\n"
+        "X-GNOME-Autostart-enabled=true\n"
+    )
+
+
+def early_apply_unit():
+    """A user service that applies the saved changes before GNOME Shell starts."""
+    return (
+        "[Unit]\n"
+        "Description=Apply the Darwin Glass desktop before GNOME Shell starts\n"
+        f"ConditionPathExists={PENDING}\n"
+        "Before=graphical-session-pre.target\n"
+        "\n"
+        "[Service]\n"
+        "Type=oneshot\n"
+        f'ExecStart="{LAUNCHER}"\n'
+        "TimeoutStartSec=90\n"
+    )
+
+
+def early_apply_hook():
+    """Makes the session's early target start the service. A plain file, so remove deletes it."""
+    return "[Unit]\nWants=darwin-glass-apply.service\n"
+
+
+def crash_check_text():
+    """Runs at sign-in. Does nothing if this folder was moved or deleted."""
+    script = shlex.quote(str(ROOT / "darwin-glass.py"))
+    python = shlex.quote(sys.executable)
+    return (
+        "#!/bin/sh\n"
+        "# Tells you if GNOME turns extensions off. Written by darwin-glass.py install.\n"
+        f"[ -f {script} ] && exec {python} {script} crash-check\n"
+        "exit 0\n"
+    )
+
+
+def crash_check_entry():
+    return (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Darwin Glass crash check\n"
+        "Comment=Tells you if GNOME Shell crashes and turns extensions off\n"
+        f'Exec="{CRASH_CHECK}"\n'
+        "NoDisplay=true\n"
+        "X-GNOME-Autostart-enabled=true\n"
+    )
+
+
+def notify(title, body, actions=(), wait=3600):
+    """Show a desktop notification. With actions, returns the chosen action's name, or None.
+
+    Talks to GNOME's notification service over D-Bus directly: notify-send can lose the
+    buttons when it is routed through a desktop portal.
+    """
+    try:
+        import gi
+        from gi.repository import Gio, GLib
+    except ImportError:
+        if shutil.which("notify-send"):
+            subprocess.run(["notify-send", "--app-name=Darwin Glass", "--icon=dialog-warning", title, body],
+                           check=False)
+        else:
+            print(f"{title}: {body}")
+        return None
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    flat = [part for action in actions for part in action]
+    hints = {"urgency": GLib.Variant("y", 2)}  # critical: stays until you act on it
+    loop, chosen, notification = GLib.MainLoop(), [], []
+
+    def on_signal(_connection, _sender, _path, _interface, signal, parameters, _data):
+        values = parameters.unpack()
+        if not notification or values[0] != notification[0]:
+            return
+        if signal == "ActionInvoked":
+            chosen.append(values[1])
+        loop.quit()
+
+    subscription = bus.signal_subscribe(None, "org.freedesktop.Notifications", None,
+                                        "/org/freedesktop/Notifications", None,
+                                        Gio.DBusSignalFlags.NONE, on_signal, None)
+    try:
+        notification.append(bus.call_sync(
+            "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications", "Notify",
+            GLib.Variant("(susssasa{sv}i)", ("Darwin Glass", 0, "dialog-warning", title, body, flat, hints, -1)),
+            GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, -1, None).unpack()[0])
+        if actions:
+            GLib.timeout_add_seconds(wait, loop.quit)
+            loop.run()
+    except GLib.Error as error:
+        print(f"{title}: {body} ({error.message})")
+    finally:
+        bus.signal_unsubscribe(subscription)
+    return chosen[0] if chosen else None
+
+
+def crash_check(journal, wait=120, interval=5, sleep=time.sleep):
+    """At sign-in: if GNOME turns extensions off, say why the desktop changed and offer fixes."""
+    from darwin_diagnostics import crash_marker, extensions_switched_off, shell_crashes
+    try:
+        if json.loads(journal.read_text()).get("phase") != "installed":
+            return 0
+    except (OSError, ValueError, AttributeError):
+        return 0
+    # Extensions load a few seconds after sign-in, and a crash can follow, so keep watching briefly.
+    checks = max(0, wait // interval)
+    for attempt in range(checks + 1):
+        if extensions_switched_off():
+            break
+        if attempt == checks:
+            return 0
+        sleep(interval)
+    crashes = shell_crashes()
+    if crashes or crash_marker():
+        named = ", ".join(crashes[-1]["extensions"]) if crashes else ""
+        body = ("GNOME Shell crashed, so GNOME turned all extensions off. That is why the dock "
+                "and top bar are missing." + (f" The crash happened in {named}." if named else ""))
+    else:
+        body = "Extensions are turned off, so the Darwin Glass dock and top bar are not running."
+    choice = notify("Darwin Glass: extensions are off", body,
+                    (("on", "Turn extensions back on"), ("report", "Save a report")))
+    if choice == "on":
+        run("gsettings", "set", "org.gnome.shell", "disable-user-extensions", "false")
+    elif choice == "report":
+        saved = write_diagnostics()
+        notify("Darwin Glass report saved", f"{saved}\nAttach it when you report the problem.")
+    return 0
+
+
+def remove_boot_splash():
+    """Put back the boot splash that install set up. It needs root, so sudo asks for the password."""
+    if not SPLASH_MANIFEST.exists():
+        return
+    script = ROOT / "darwin-splash.py"
+    if subprocess.run(["sudo", sys.executable, str(script), "remove"], check=False).returncode:
+        print(f"Could not restore the boot splash. Run: sudo {sys.executable} {script} remove")
+
+
+def apply_pending(journal):
+    """Write the desktop changes saved by install. Runs at sign-in, or by hand."""
+    if not PENDING.exists():
+        AUTOSTART.unlink(missing_ok=True)
+        if journal.exists() and any(record.get("pending") for record in
+                                    json.loads(journal.read_text()).get("keys", {}).values()):
+            # The list of changes is gone but the install still waits for it: say so,
+            # instead of leaving a plain Ubuntu desktop with no explanation.
+            notify("Darwin Glass: desktop not applied",
+                   "The saved desktop changes are missing. Run: bash install.sh update")
+            return 1
+        return 0
+    pending = json.loads(PENDING.read_text())
+    if not journal.exists():
+        PENDING.unlink(missing_ok=True)
+        AUTOSTART.unlink(missing_ok=True)
+        return 0
+    state = json.loads(journal.read_text())
+    records = {record["path"]: record for record in state["files"]}
+    for item in pending["files"]:
+        target = Path(item["path"])
+        current, _ = extras.capture_file(target)
+        record = records.get(item["path"])
+        if record is not None and record["before"] != extras.encode(current):
+            print(f"Kept later change to {target}")
+            continue
+        extras.atomic_write(target, base64.b64decode(item["data"]), item["mode"])
+        if record is not None:
+            record["pending"] = False
+    for key, value in pending["keys"].items():
+        write_key(key, value)
+        state["keys"][key]["applied"] = read_key(key)
+        state["keys"][key]["pending"] = False
+    if shutil.which("fc-cache"):
+        subprocess.run(["fc-cache", "-f"], check=False)
+    save(state, journal)
+    PENDING.unlink(missing_ok=True)
+    AUTOSTART.unlink(missing_ok=True)
+    return 0
 
 
 def choose(prompt, choices, default):
@@ -1115,6 +1614,8 @@ def show_status(state):
     from darwin_diagnostics import greeter_summary
 
     print(f"Ubuntu sign-in theme selected: {greeter_summary()}")
+    if PENDING.exists():
+        print("Desktop changes apply at your next sign-in.")
     for path in state["paths"]:
         print(f"  {path}")
 
@@ -1124,6 +1625,7 @@ def restore(journal, state):
     if not os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
         raise RuntimeError("Run this from a terminal in your logged-in GNOME session.")
     rollback(state, journal, interrupted=state["phase"] != "installed")
+    remove_boot_splash()
     print("Previous settings restored. Log out and back in to unload the extensions.")
     if state.get("greeter"):
         print("Reboot to reload the restored Ubuntu sign-in theme.")
@@ -1174,9 +1676,13 @@ def setup(journal, install_parser):
     if choose("Appearance", ("dark", "light"), "dark") == "light":
         options.append("--light")
     print("  Glass adds a soft edge glow. 3D Tilt adds pointer-responsive depth. Holographic adds shifting color.")
-    options.extend(("--effect", choose("Effects", EFFECTS, "glass")))
+    options.extend(("--effect", choose("Effects", EFFECTS, extras.COMBINED_EFFECT)))
+    if choose("Screen-edge glow", ("off", "on"), "off") == "on":
+        options.append("--edge-glow")
     print("  iPhone pairs a Tahoe lake with cool blue. Ubuntu uses aubergine and orange. Cyber uses midnight tones and green.")
     options.extend(("--palette", choose("Colors", tuple(PALETTES), "iphone")))
+    if choose("Glass opacity", ("normal", "solid"), "normal") == "solid":
+        options.append("--solid")
     apply(install_options(install_parser.parse_args(options)))
 
 
@@ -1210,14 +1716,14 @@ def open_settings():
                   wallpaper)
 
 
-def open_setup_gui():
+def open_setup_gui(start="setup"):
     from darwin_setup_gui import launch_setup
 
     def read_state():
         with locked_journal() as journal:
             return json.loads(journal.read_text()) if journal.is_file() else None
 
-    return launch_setup(ROOT / "darwin-glass.py", read_state, recoverable_paths)
+    return launch_setup(ROOT / "darwin-glass.py", read_state, recoverable_paths, start=start)
 
 
 def install_options(args):
@@ -1232,6 +1738,12 @@ def install_options(args):
         args.shell_theme = True
         args.tray = True
         args.app_grid = True
+    if args.font_dir is None and (ROOT / "fonts").is_dir() and any(
+            path.suffix.lower() in (".otf", ".ttf") for path in (ROOT / "fonts").iterdir()):
+        # Fonts committed in this repo's fonts/ folder are used unless --font-dir names another folder.
+        args.font_dir = ROOT / "fonts"
+        if args.font_name is None:
+            args.font_name = REPO_FONT_NAME
     if args.spotlight is None:
         args.spotlight = args.full
     args.disable_widgets = args.widgets == "none"
@@ -1247,6 +1759,11 @@ def install_options(args):
         args.qt_theme = args.full
     if args.system is None:
         args.system = args.full
+    for motion in ("genie", "wobbly"):
+        if args.reduced_motion:
+            setattr(args, motion, False)
+        elif getattr(args, motion) is None:
+            setattr(args, motion, args.full)
     return args
 
 
@@ -1255,18 +1772,31 @@ def main(argv=None):
     actions = parser.add_subparsers(dest="action")
     install = actions.add_parser("install", help="install the theme in the current user account")
     install.add_argument("--light", action="store_true", help="apply the light app theme and dock variants")
-    install.add_argument("--reduced-motion", action="store_true", help="reduce blur and dock animation")
+    install.add_argument("--reduced-motion", action="store_true",
+                         help="reduce blur and dock animation, and turn off the genie and wobbly windows")
+    install.add_argument("--genie", action=argparse.BooleanOptionalAction, default=None,
+                         help="windows pour into the dock when minimized (on in Full)")
+    install.add_argument("--wobbly", action=argparse.BooleanOptionalAction, default=None,
+                         help="windows wobble while you drag them, GNOME 49-51 (on in Full)")
     install.add_argument("--dock", choices=("auto", "golden-gate"), default="auto",
                          help="use the compatible Tahoe dock or select the original Golden Gate dock")
-    install.add_argument("--effect", choices=EFFECTS, default="glass",
-                         help="choose Glass, pointer-responsive 3D Tilt, or Holographic surfaces")
+    install.add_argument("--effect", choices=EFFECTS, default=extras.COMBINED_EFFECT,
+                         help="choose 3D Holographic (the default: holographic colours with 3D tilt), "
+                              "Glass, 3D Tilt, or Holographic surfaces")
     install.add_argument("--palette", choices=tuple(PALETTES), default="iphone",
                          help="choose iPhone-inspired, Ubuntu, or Cyber colors")
     install.add_argument("--keep-wallpaper", action="store_true", help="keep the current desktop wallpaper")
+    install.add_argument("--wallpaper", type=Path, default=None, metavar="PATH",
+                         help="use your own image (png, jpg, jpeg, webp or svg) as the wallpaper")
     install.add_argument("--spotlight", action=argparse.BooleanOptionalAction, default=None,
                          help="use Tahoe's Spotlight instead of overview search")
+    install.add_argument("--edge-glow", action="store_true",
+                         help="glow around the screen edges when the Overview opens (Ctrl+Alt+G plays it too)")
     install.add_argument("--widgets", choices=("clock", "calendar", "both", "none"),
                          help="add optional desktop widgets with independent toggles")
+    install.add_argument("--weather", metavar="PLACE", default=None,
+                         help="show a weather card for PLACE (e.g. 'Paris, France'). Needs --expanded or --full. "
+                              "The place name is sent to Open-Meteo to look up its coordinates.")
     install.add_argument("--expanded", action="store_true",
                          help="add GTK4, browser, launcher, menu, lock screen, and desktop extras")
     install.add_argument("--accent", choices=tuple(extras.ACCENTS),
@@ -1315,7 +1845,20 @@ def main(argv=None):
     setup_parser = actions.add_parser("setup", help="choose a preset or restore your desktop")
     setup_parser.add_argument("--terminal", action="store_true", help="open the text setup menu")
     actions.add_parser("gui", help="open the graphical installer")
+    check_updates = actions.add_parser("check-updates", help="check GitHub for a newer Darwin Glass (never installs)")
+    check_updates.add_argument("--notify", action="store_true", help="show a desktop notification when an update is ready")
+    automatic = actions.add_parser("auto-updates", help="turn the daily update check on or off")
+    automatic.add_argument("state", choices=("on", "off", "status"))
+    actions.add_parser("guide", help="open the step-by-step guide for packages, desktop, login screen, splash and restart")
+    install.add_argument("--solid", action="store_true",
+                         help="use WhiteSur's solid variant for a more opaque dock and panel")
+    install.add_argument("--font-dir", type=Path,
+                         help="install the .otf or .ttf fonts in this folder for your user account")
+    install.add_argument("--font-name",
+                         help='interface font, for example "SF Pro Display 11" (needs --font-dir)')
     actions.add_parser("remove", help="restore previous settings and remove installed assets")
+    actions.add_parser("apply-pending", help=argparse.SUPPRESS)
+    actions.add_parser("crash-check", help=argparse.SUPPRESS)
     actions.add_parser("status", help="show the installation state")
     args = parser.parse_args(argv)
     if args.action is None:
@@ -1323,14 +1866,43 @@ def main(argv=None):
         args.terminal = False
     elif args.action == "install":
         install_options(args)
+        if args.weather and not args.expanded:
+            parser.error("--weather needs the enhanced widgets: add --expanded or --full.")
+        if args.wallpaper is not None:
+            if args.keep_wallpaper:
+                parser.error("--wallpaper can't be combined with --keep-wallpaper.")
+            if not args.wallpaper.is_file() or args.wallpaper.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+                parser.error(f"--wallpaper needs an existing png, jpg, jpeg, webp or svg file: {args.wallpaper}")
     if os.geteuid() == 0:
         parser.error("Run as your desktop user without sudo.")
     try:
         if args.action == "diagnose":
             write_diagnostics(args.output)
             return 0
+        if args.action == "crash-check":
+            # Not under the installation lock: it waits at sign-in and must not block install or remove.
+            return crash_check(JOURNAL)
         if args.action == "settings":
             return open_settings()
+        if args.action == "check-updates":
+            from darwin_updates import check
+            return check(ROOT, notify=args.notify)
+        if args.action == "auto-updates":
+            from darwin_updates import disable, enable, status
+            if args.state == "on":
+                enable(ROOT, sys.executable)
+            elif args.state == "off":
+                disable()
+            else:
+                status()
+            return 0
+        if args.action == "guide":
+            from darwin_setup_gui import GuiUnavailable
+            try:
+                return open_setup_gui(start="guide")
+            except GuiUnavailable as error:
+                print(error)
+                return 1
         if args.action == "gui" or (args.action == "setup" and not args.terminal and sys.stdin.isatty()):
             from darwin_setup_gui import GuiUnavailable
             try:
@@ -1351,12 +1923,15 @@ def main(argv=None):
                 print("Ready to install." if not failures
                       else f"{failures} check(s) failed — see above.")
                 return 0 if not failures else 1
+            if args.action == "apply-pending":
+                return apply_pending(journal)
             if args.action == "setup":
                 setup(journal, install)
             elif args.action == "install":
                 if journal.exists():
                     raise RuntimeError("An installation already exists. Run remove before reinstalling Darwin Glass.")
                 apply(args)
+                save_install_options(sys.argv[sys.argv.index("install") + 1:])
             elif not journal.exists():
                 if args.action == "sync-greeter":
                     raise RuntimeError("Install the Darwin Glass desktop before syncing its sign-in theme.")
@@ -1371,6 +1946,10 @@ def main(argv=None):
                 elif args.action == "sync-greeter":
                     sync_greeter(journal, state)
                 else:
+                    # Check Firefox before anything is restored. Otherwise the check
+                    # fails midway through removal and leaves the desktop half-removed.
+                    if state.get("firefox"):
+                        extras.require_closed_firefox(Path(state["firefox"]["profile"]))
                     restore(journal, state)
     except EOFError:
         print("Darwin Glass setup cancelled.")

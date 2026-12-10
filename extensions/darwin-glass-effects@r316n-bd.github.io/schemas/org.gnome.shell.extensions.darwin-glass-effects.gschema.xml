@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.darwin-glass-effects"
+          path="/org/gnome/shell/extensions/darwin-glass-effects/">
+    <key name="glow-enabled" type="b">
+      <default>false</default>
+      <summary>Glow around the screen edges when the Overview opens</summary>
+    </key>
+    <key name="glow-shortcut" type="as">
+      <default>['&lt;Control&gt;&lt;Alt&gt;g']</default>
+      <summary>Shortcut that plays the screen-edge glow</summary>
+    </key>
+  </schema>
+</schemalist>

@@ -38,12 +38,26 @@ GG_SCHEMA_URL = (
 )
 
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "lib"))
 import importlib.util
 from darwin_preferences import GG, GLASS_OPACITY_KEYS, Preferences, WIDGETS, recover
 from darwin_setup_gui import install_arguments, terminal_command
 spec = importlib.util.spec_from_file_location("darwin_glass", INSTALLER)
 cg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cg)
+
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+import home_guard  # noqa: E402
+
+
+def setUpModule():
+    # Never touch the real installation in your home folder.
+    home_guard.guard(*filter(None, (cg, _sys.modules.get('darwin_updates'), _sys.modules.get('darwin_extras'), _sys.modules.get('darwin_diagnostics'))))
+
+
+def tearDownModule():
+    home_guard.release()
 
 
 def gg_settings_node():
@@ -126,6 +140,21 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(cg.variant("x"), '"x"')
         self.assertEqual(cg.strings("@as []"), [])
 
+    def test_occupied_error_names_the_folder_and_gives_the_move_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            target = home / "ext" / "just-perfection-desktop@just-perfection"
+            target.mkdir(parents=True)
+            (target / "metadata.json").write_text('{"name": "Just Perfection"}')
+            with mock.patch.object(cg, "HOME", home):
+                message = str(cg.occupied_error(target, replace_old=True))
+                self.assertIn("Just Perfection is already installed", message)
+                self.assertIn("Darwin Glass did not install it", message)
+                self.assertIn(f"mv {target} {home / 'darwin-glass-leftovers'}/", message)
+                plain = str(cg.occupied_error(home / "ext", replace_old=False))
+                self.assertIn("--replace-old", plain)
+                self.assertIn("Something is already installed", plain)
+
     def test_state_dir_is_user_scoped(self):
         self.assertNotEqual(str(cg.STATE), "/")
         self.assertIn(".local/state", str(cg.STATE))
@@ -196,7 +225,7 @@ class TestVisualCompleteness(unittest.TestCase):
         with mock.patch.object(cg, "apply") as apply:
             self.assertEqual(cg.main(["install", "--full", "--dry-run"]), 0)
         args = apply.call_args.args[0]
-        self.assertEqual(args.effect, "glass")
+        self.assertEqual(args.effect, "3d-holographic")
         self.assertEqual(args.palette, "iphone")
         self.assertEqual(args.accent, "iphone")
         for field in ("spotlight", "widgets", "expanded", "rounded_corners",
@@ -211,10 +240,12 @@ class TestVisualCompleteness(unittest.TestCase):
                 ([], "1", True, "tilt", "", "iphone"),
                 (["setup"], "", False, "holographic", "ubuntu", "ubuntu"),
             ):
+                # An installed copy on the test machine would add a "replace old files?" question.
                 with self.subTest(choice=choice), \
+                     mock.patch.object(cg, "recoverable_paths", return_value=[]), \
                      mock.patch.object(cg, "locked_journal", return_value=contextlib.nullcontext(journal)), \
                      mock.patch.object(cg, "apply") as apply, \
-                     mock.patch("builtins.input", side_effect=[choice, "light", effect, color]), \
+                     mock.patch("builtins.input", side_effect=[choice, "light", effect, "off", color, "normal"]), \
                      contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(cg.main(argv), 0)
                     args = apply.call_args.args[0]
@@ -235,6 +266,53 @@ class TestVisualCompleteness(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(cg.main([]), 0)
             apply.assert_not_called()
+
+    def test_weather_is_opt_in_and_uses_name_lookup(self):
+        schema = ROOT / "vendor/tahoe/extensions/liquidglass-widgets@local/schemas/org.gnome.shell.extensions.liquidglass-widgets.gschema.xml"
+        off = cg.extras.widget_settings(schema)
+        self.assertFalse(off[cg.SHELL + "extensions/liquidglass-widgets/weather-enabled"])
+        on = cg.extras.widget_settings(schema, "Paris, France")
+        base = cg.SHELL + "extensions/liquidglass-widgets/"
+        self.assertTrue(on[base + "weather-enabled"])
+        self.assertEqual(on[base + "weather-location"], "Paris, France")
+        self.assertEqual((on[base + "weather-latitude"], on[base + "weather-longitude"]), (0.0, 0.0))
+
+    def test_weather_flag_requires_expanded_widgets(self):
+        with mock.patch.object(cg, "apply") as apply, \
+                mock.patch("sys.stderr", new=io.StringIO()), \
+                self.assertRaises(SystemExit):
+            cg.main(["install", "--weather", "Paris, France", "--dry-run"])
+        apply.assert_not_called()
+
+    def test_repo_fonts_are_default_and_font_dir_overrides(self):
+        with mock.patch.object(cg, "apply") as apply:
+            cg.main(["install", "--dry-run", "--full"])
+        args = apply.call_args.args[0]
+        self.assertEqual(args.font_dir, cg.ROOT / "fonts")
+        self.assertEqual(args.font_name, cg.REPO_FONT_NAME)
+        with mock.patch.object(cg, "apply") as apply:
+            cg.main(["install", "--dry-run", "--full", "--font-dir", "/tmp", "--font-name", "Custom 11"])
+        args = apply.call_args.args[0]
+        self.assertEqual((str(args.font_dir), args.font_name), ("/tmp", "Custom 11"))
+
+    def test_wallpaper_option_defaults_to_none_and_rejects_missing_files(self):
+        with mock.patch.object(cg, "apply") as apply:
+            cg.main(["install", "--dry-run", "--full"])
+        self.assertIsNone(apply.call_args.args[0].wallpaper)
+        with mock.patch.object(cg, "apply") as apply, \
+                mock.patch("sys.stderr", new=io.StringIO()), \
+                self.assertRaises(SystemExit):
+            cg.main(["install", "--dry-run", "--full", "--wallpaper", "/nonexistent/wall.png"])
+        apply.assert_not_called()
+
+    def test_gui_edge_glow_switch_maps_to_cli_flag(self):
+        base = dict(spotlight=True, keep_wallpaper=False, reduced_motion=False,
+                    flatpak=True, qt=True, greeter=True)
+        self.assertNotIn("--solid", install_arguments("desktop", "dark", "cyber", "glass", "none", **base))
+        self.assertIn("--solid", install_arguments("desktop", "dark", "cyber", "glass", "none", solid=True, **base))
+        self.assertNotIn("--edge-glow", install_arguments("desktop", "dark", "cyber", "glass", "none", **base))
+        self.assertIn("--edge-glow", install_arguments("desktop", "dark", "cyber", "glass", "none",
+                                                       edge_glow=True, **base))
 
     def test_graphical_choices_keep_disabled_components_disabled(self):
         cli = install_arguments("desktop", "light", "cyber", "tilt", "none",
@@ -649,6 +727,354 @@ class AppearanceTests(unittest.TestCase):
         self.assertNotIn("pending_preferences", self.inspect())
 
 
+class TestLauncherIcons(unittest.TestCase):
+    def test_reports_launchers_whose_icon_no_theme_provides(self):
+        import darwin_diagnostics
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            apps = home / ".local/share/applications"
+            theme = home / ".local/share/icons/Theme/apps/scalable"
+            apps.mkdir(parents=True)
+            theme.mkdir(parents=True)
+            (theme / "snap-store.svg").write_text("<svg/>")
+            entries = {"good": "snap-store", "old-theme": "apple-app-store",
+                       "gone-file": str(home / "removed.png"), "no-icon": ""}
+            for name, icon in entries.items():
+                (apps / f"{name}.desktop").write_text(f"[Desktop Entry]\nName={name}\nIcon={icon}\n")
+            self.assertEqual(darwin_diagnostics.missing_launcher_icons(home, data_dirs=[]), [
+                f"gone-file.desktop: {home / 'removed.png'}",
+                "old-theme.desktop: apple-app-store",
+            ])
+
+    def test_icon_overrides_match_launcher_ids_with_underscores(self):
+        self.assertTrue(cg.extras.icon_id_matches("github-desktop", "github_desktop"))
+        self.assertFalse(cg.extras.icon_id_matches("github-desktop", "github_desktopx"))
+
+
+class TestPatchedExtensionCode(unittest.TestCase):
+    """Build the patched extensions from the pinned sources, as install does, and check them."""
+
+    def stage(self, root):
+        import darwin_extras as ex
+        from darwin_palette import PALETTES
+        palette = PALETTES["iphone"]
+        golden = root / cg.GG
+        shutil.copytree(ROOT / "vendor/golden-gate/core/extension", golden)
+        cg.integrate_panel(golden)
+        ex.stage_battery_percentage(golden, cg.replace_once)
+        ex.stage_safe_panel_restore(golden, cg.replace_once)
+        ex.stage_surface_effect(golden, ROOT, "glass", False, cg.replace_once)
+        ex.stage_golden_dock_interactions(golden, ROOT, cg.replace_once)
+        ex.stage_panel_palette(golden, palette, cg.replace_once)
+        ex.expand_dock(golden, ROOT / "appearance", cg.replace_once)
+        dock = root / cg.TAHOE_DOCK
+        shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
+        with mock.patch.object(cg, "run"):
+            cg.configure_tahoe_dock(dock, "glass", False)
+        spotlight = root / cg.SPOTLIGHT
+        shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.SPOTLIGHT, spotlight)
+        cg.integrate_spotlight(spotlight / "extension.js")
+        cg.stage_spotlight_effect(spotlight, "glass")
+        ex.stage_shell_palette(spotlight, palette, "spotlight")
+        own = [root / name for name in (cg.WIDGETS, cg.EDGE_GLOW, ex.LOCK)]
+        for folder in own:
+            shutil.copytree(ROOT / "extensions" / folder.name, folder)
+        return [golden, dock, spotlight, *own]
+
+    def test_patched_extensions_pass_the_install_checks(self):
+        import darwin_checks
+        gjs = shutil.which("gjs")
+        with tempfile.TemporaryDirectory() as directory:
+            folders = self.stage(Path(directory))
+            # The options every supported GNOME Shell accepts, so GNOME 50 is covered.
+            results = darwin_checks.check_extensions(folders, darwin_checks.COMMON_CHROME_OPTIONS,
+                                                     gjs=gjs or "")
+        self.assertEqual(results, {})
+        if not gjs:
+            self.skipTest("gjs is not installed, so syntax was not checked")
+
+    def test_checks_catch_the_mistakes_that_crashed_gnome_50(self):
+        import darwin_checks
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory) / "broken@example"
+            folder.mkdir()
+            (folder / "extension.js").write_text(
+                "import St from 'gi://St';\n"
+                "// GLib.timeout_add is mentioned only in a comment\n"
+                "const where = GLib.get_home_dir();\n"
+                "Main.layoutManager.addChrome(actor, {\n"
+                "    affectsStruts: false,\n"
+                "    ...(old ? {affectsInputRegion: true} : {}),\n"
+                "    affectsInputRegion: true,\n"
+                "});\n"
+                "export const read = (Shell, file) => Shell.get_file_contents_utf8_sync(file);\n")
+            (folder / "prefs.js").write_text("const broken = ;\n")
+            problems = darwin_checks.check_extension(folder, darwin_checks.COMMON_CHROME_OPTIONS)
+        self.assertEqual(problems, [
+            "broken@example/extension.js:7: uses the window option 'affectsInputRegion', "
+            "which this GNOME Shell does not accept",
+            "broken@example/extension.js:3: uses GLib without importing it",
+        ])
+
+    @unittest.skipUnless(shutil.which("gjs"), "gjs is not installed")
+    def test_syntax_check_reports_errors_without_running_the_code(self):
+        import darwin_checks
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            marker = folder / "ran"
+            good = folder / "good.js"
+            good.write_text(f"import GLib from 'gi://GLib';\nGLib.file_set_contents('{marker}', 'x');\n")
+            bad = folder / "bad.js"
+            bad.write_text("export const x = 1;\nconst broken = ;\n")
+            self.assertIsNone(darwin_checks.syntax_error(good))
+            self.assertFalse(marker.exists())
+            self.assertIn("SyntaxError", darwin_checks.syntax_error(bad))
+
+    def test_install_stops_only_for_extensions_darwin_glass_patches(self):
+        results = {cg.GG: ["golden.js:1: uses GLib without importing it"],
+                   "other@example": ["other.js:2: uses St without importing it"]}
+        with mock.patch("darwin_checks.check_extensions", return_value=results), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            with self.assertRaisesRegex(RuntimeError, "Stopped before changing anything(.|\\n)*golden.js:1"):
+                cg.check_staged_extensions([])
+        self.assertIn("Note: other@example", output.getvalue())
+        with mock.patch("darwin_checks.check_extensions", return_value={"other@example": ["x"]}), \
+             contextlib.redirect_stdout(io.StringIO()):
+            cg.check_staged_extensions([])
+
+
+class TestCrashNotice(unittest.TestCase):
+    JOURNAL_LINES = (
+        "Darwin Glass: Tahoe dock failed to become usable. Switching to the backup dock.\n"
+        "GNOME Shell crashed with signal 11\n"
+        "== Stack trace for context 0x1 ==\n"
+        "#0   7ffc b   file:///home/q/.local/share/gnome-shell/extensions/golden-gate-gnome@artdustudiolinux.dev/modules/topbar.js:1916 (x @ 291)\n"
+        "#1   7ffc b   file:///home/q/.local/share/gnome-shell/extensions/golden-gate-gnome@artdustudiolinux.dev/modules/topbar.js:2071 (x @ 28)\n"
+        "#5   63a7 i   resource:///org/gnome/shell/ui/init.js:20 (x @ 48)\n"
+        "GNOME Shell crashed with signal 6\n"
+    )
+
+    def test_reads_each_crash_and_the_extensions_in_its_trace(self):
+        import darwin_diagnostics
+        self.assertEqual(darwin_diagnostics.shell_crashes(self.JOURNAL_LINES), [
+            {"signal": 11, "extensions": ["golden-gate-gnome@artdustudiolinux.dev"]},
+            {"signal": 6, "extensions": []},
+        ])
+
+    def run_check(self, switch_states, choice=None, phase="installed", crashes=()):
+        import darwin_diagnostics
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "installation.json"
+            journal.write_text(json.dumps({"phase": phase}))
+            sleeps = []
+            with mock.patch.object(darwin_diagnostics, "extensions_switched_off", side_effect=switch_states), \
+                 mock.patch.object(darwin_diagnostics, "shell_crashes", return_value=list(crashes)), \
+                 mock.patch.object(darwin_diagnostics, "crash_marker", return_value=bool(crashes)), \
+                 mock.patch.object(cg, "notify", return_value=choice) as notify, \
+                 mock.patch.object(cg, "run") as run, \
+                 mock.patch.object(cg, "write_diagnostics", return_value=Path("/tmp/report.txt")):
+                self.assertEqual(cg.crash_check(journal, wait=10, interval=5, sleep=sleeps.append), 0)
+            return notify, run, sleeps
+
+    def test_offers_to_turn_extensions_back_on_after_a_crash(self):
+        crash = {"signal": 11, "extensions": ["golden-gate-gnome@artdustudiolinux.dev"]}
+        notify, run, sleeps = self.run_check([False, True], choice="on", crashes=[crash])
+        self.assertEqual(sleeps, [5])
+        title, body, actions = notify.call_args.args
+        self.assertIn("GNOME Shell crashed", body)
+        self.assertIn("golden-gate-gnome@artdustudiolinux.dev", body)
+        self.assertEqual([name for name, _ in actions], ["on", "report"])
+        run.assert_called_once_with("gsettings", "set", "org.gnome.shell", "disable-user-extensions", "false")
+
+    def test_saving_a_report_says_where_it_is(self):
+        notify, run, _ = self.run_check([True], choice="report")
+        run.assert_not_called()
+        self.assertIn("/tmp/report.txt", notify.call_args_list[-1].args[1])
+
+    def test_stays_quiet_while_extensions_stay_on(self):
+        notify, run, sleeps = self.run_check([False, False, False])
+        notify.assert_not_called()
+        self.assertEqual(sleeps, [5, 5])
+
+    def test_does_nothing_unless_darwin_glass_is_installed(self):
+        notify, _, sleeps = self.run_check([True], phase="installing")
+        notify.assert_not_called()
+        self.assertEqual(sleeps, [])
+
+    def test_sign_in_entry_runs_the_check_and_survives_a_moved_folder(self):
+        script = cg.crash_check_text()
+        self.assertIn("crash-check", script)
+        self.assertTrue(script.rstrip().endswith("exit 0"))
+        self.assertIn(f'Exec="{cg.CRASH_CHECK}"', cg.crash_check_entry())
+        install = inspect.getsource(cg.apply_desktop)
+        self.assertIn("(CRASH_AUTOSTART, crash_check_entry().encode(), 0o644)", install)
+
+
+class TestUpdateSafety(unittest.TestCase):
+    def test_desktop_applies_before_gnome_shell_starts(self):
+        # Applied by the autostart entry alone, the Ubuntu dock showed for a moment first.
+        unit = cg.early_apply_unit()
+        self.assertIn("Before=graphical-session-pre.target", unit)
+        self.assertIn(f"ConditionPathExists={cg.PENDING}", unit)
+        self.assertIn(f'ExecStart="{cg.LAUNCHER}"', unit)
+        self.assertEqual(cg.early_apply_hook(), "[Unit]\nWants=darwin-glass-apply.service\n")
+        self.assertEqual(cg.EARLY_APPLY.name, "darwin-glass-apply.service")
+        self.assertEqual(cg.EARLY_APPLY_HOOK.parent.name, "graphical-session-pre.target.d")
+        install = inspect.getsource(cg.apply_desktop)
+        self.assertIn("(EARLY_APPLY, early_apply_unit().encode())", install)
+        self.assertIn("(EARLY_APPLY_HOOK, early_apply_hook().encode())", install)
+
+    def test_tests_never_point_at_the_real_installation(self):
+        # Four rollback tests once deleted the real pending-login.json.
+        home = Path.home()
+        for name in ("PENDING", "JOURNAL", "AUTOSTART", "CRASH_AUTOSTART", "INSTALL_OPTIONS"):
+            self.assertNotIn(home / ".local", getattr(cg, name).parents, name)
+
+    def test_missing_change_list_is_reported_at_sign_in(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "installation.json"
+            journal.write_text(json.dumps({"keys": {"/k": {"pending": True}}, "files": []}))
+            with mock.patch.object(cg, "notify") as notify:
+                self.assertEqual(cg.apply_pending(journal), 1)
+            notify.assert_called_once()
+
+    def test_staged_extensions_are_pinned_above_published_versions(self):
+        # GNOME Shell's own updater once replaced Darwin Glass's Just Perfection (37 -> 38).
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "staged"
+            with mock.patch.object(cg, "run"):
+                cg.stage_extension(ROOT / "vendor/tahoe/extensions/just-perfection-desktop@just-perfection",
+                                   target, "50", "just-perfection-desktop@just-perfection")
+            values = json.loads((target / "metadata.json").read_text())
+        self.assertEqual(values["version"], cg.PINNED_EXTENSION_VERSION)
+        self.assertEqual(values["version-name"], "37 (Darwin Glass)")
+
+    def test_update_puts_the_boot_splash_back(self):
+        # remove restores the original splash, so update must reinstall it.
+        script = (ROOT / "install.sh").read_text()
+        update = script[script.index('if [ "$action" = "apply-update" ]'):]
+        update = update[:update.index("\nfi\n\nif ")]
+        self.assertLess(update.index("darwin-splash.py status"), update.index("darwin-glass.py remove"))
+        self.assertLess(update.index("darwin-glass.py install"), update.index("sudo python3 darwin-splash.py install"))
+
+    def test_update_reads_saved_options_before_removing(self):
+        script = (ROOT / "install.sh").read_text()
+        update = script[script.index('if [ "$action" = "apply-update" ]'):]
+        self.assertLess(update.index("install-options.json"), update.index("darwin-glass.py remove"))
+        self.assertIn("if ! python3 darwin-glass.py remove; then", update)
+
+
+class TestGnome50Compatibility(unittest.TestCase):
+    def test_staged_tahoe_dock_imports_glib_wherever_it_is_used(self):
+        # A missing import made the dock fail, then GNOME Shell crashed while switching docks.
+        with tempfile.TemporaryDirectory() as directory:
+            extension = Path(directory) / "dock"
+            shutil.copytree(ROOT / "vendor/tahoe/extensions/dash2dock-lite@icedman.github.com", extension)
+            with mock.patch.object(cg, "run"):
+                cg.configure_tahoe_dock(extension, "glass", False)
+            for script in extension.rglob("*.js"):
+                text = script.read_text()
+                if re.search(r"\bGLib\.", text):
+                    self.assertRegex(text, r"import GLib from 'gi://GLib';", script.name)
+
+    def test_golden_top_bar_shows_gnome_battery_percentage(self):
+        # Golden Gate hides GNOME's indicators, where the percentage text lives.
+        source = inspect.getsource(cg.extras.stage_battery_percentage)
+        self.assertIn("quick._system?._percentageLabel", source)
+        self.assertIn("this._batteryButton.add_child(this._darwinBatteryBox);", source)
+        self.assertIn("extras.stage_battery_percentage(staging / GG, replace_once)",
+                      inspect.getsource(cg.apply_desktop))
+
+    def test_golden_dock_patch_drops_the_option_gnome_50_rejects(self):
+        source = inspect.getsource(cg.extras.stage_golden_dock_interactions)
+        self.assertIn("affectsInputRegion: true,\\n            trackFullscreen: false,", source)
+        self.assertIn("addChrome(popup, {trackFullscreen: true});", source)
+
+
+class TestSavedOptions(unittest.TestCase):
+    def test_a_new_choice_replaces_the_saved_one(self):
+        saved = ["--full", "--widgets", "both", "--solid", "--edge-glow", "--effect", "tilt",
+                 "--effect", "3d-holographic", "--solid"]
+        self.assertEqual(cg.collapse_options(saved),
+                         ["--full", "--widgets", "both", "--edge-glow", "--effect", "3d-holographic", "--solid"])
+
+    def test_values_that_look_like_flags_stay_with_their_option(self):
+        self.assertEqual(cg.collapse_options(["--font-name", "SF Pro 11", "--full"]),
+                         ["--font-name", "SF Pro 11", "--full"])
+
+
+class TestWindowMotion(unittest.TestCase):
+    def options(self, *extra):
+        with mock.patch.object(cg, "apply") as apply:
+            self.assertEqual(cg.main(["install", *extra, "--dry-run"]), 0)
+        return apply.call_args.args[0]
+
+    def test_full_turns_on_the_genie_and_wobbly_windows(self):
+        args = self.options("--full")
+        self.assertTrue(args.genie)
+        self.assertTrue(args.wobbly)
+
+    def test_reduced_motion_and_no_flags_turn_them_off(self):
+        self.assertFalse(self.options("--full", "--reduced-motion").genie)
+        self.assertFalse(self.options("--full", "--reduced-motion", "--wobbly").wobbly)
+        self.assertFalse(self.options("--full", "--no-wobbly").wobbly)
+        self.assertFalse(self.options().genie)
+
+    def test_genie_hands_off_from_golden_gate_to_magic_lamp(self):
+        # Golden Gate's own genie would play on top of Magic Lamp when the backup dock runs.
+        args = self.options("--full")
+        with mock.patch.object(cg, "run", return_value=""):
+            values = cg.settings(args, "Theme", "icon", Path("/tmp/wall.jpg"), tahoe_dock=True)
+        self.assertEqual(values[cg.SHELL + "extensions/golden-gate-gnome/dock-minimize-effect"], "none")
+        self.assertIs(values[cg.TAHOE_DOCK_SETTINGS + "lamp-app-animation"], True)
+
+    def test_wobbly_windows_are_vendored_at_the_pin_and_stage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            staged = Path(directory) / cg.extras.WOBBLY
+            with mock.patch.object(cg, "run"):
+                cg.stage_extension(cg.source("wobbly", Path(directory), None), staged, "50", cg.extras.WOBBLY)
+            self.assertTrue((staged / "src/effects/wobbly.js").is_file())
+            self.assertEqual(json.loads((staged / "metadata.json").read_text())["version"],
+                             cg.PINNED_EXTENSION_VERSION)
+
+    def test_setup_window_only_passes_switches_that_are_off(self):
+        base = dict(spotlight=True, keep_wallpaper=False, reduced_motion=False,
+                    flatpak=True, qt=True, greeter=True)
+        on = install_arguments("full", "dark", "iphone", "glass", "both", **base)
+        self.assertNotIn("--no-genie", on)
+        off = install_arguments("full", "dark", "iphone", "glass", "both", genie=False, wobbly=False, **base)
+        self.assertIn("--no-genie", off)
+        self.assertIn("--no-wobbly", off)
+
+
+class TestDisplayAndDisableSafety(unittest.TestCase):
+    def test_dock_rebuilds_when_the_display_changes(self):
+        # Changing the scale with fractional scaling only emits monitors-changed.
+        with tempfile.TemporaryDirectory() as directory:
+            dock = Path(directory) / "dock"
+            shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
+            with mock.patch.object(cg, "run"):
+                cg.configure_tahoe_dock(dock, "glass", False)
+            text = (dock / "extension.js").read_text()
+            dock_code = (dock / "dock.js").read_text()
+        self.assertIn(cg.TAHOE_MONITORS_REBUILD, text)
+        self.assertIn("this.recreateAllDocks();\n        this.animate({ refresh: true });", text)
+        # The old dock's bounce animation can outlive the rebuild; it must not fail.
+        self.assertIn("_findIcons() {\n      if (!this.dash) {\n        return [];", dock_code)
+
+    def test_top_bar_skips_destroyed_items_when_turned_off(self):
+        # Re-adding a destroyed item crashed GNOME Shell with signal 11.
+        with tempfile.TemporaryDirectory() as directory:
+            golden = Path(directory) / "gg"
+            shutil.copytree(ROOT / "vendor/golden-gate/core/extension", golden)
+            cg.extras.stage_safe_panel_restore(golden, cg.replace_once)
+            text = (golden / "modules/topbar.js").read_text()
+        self.assertIn("actor.connect('destroy'", text)
+        self.assertIn("if (entry.gone)\n                continue;", text)
+        install = inspect.getsource(cg.apply_desktop)
+        self.assertIn("extras.stage_safe_panel_restore(staging / GG, replace_once)", install)
+
+
 class TestCompletePreset(unittest.TestCase):
     def test_wallpaper_assets_match_the_greeter_for_each_palette(self):
         greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
@@ -656,10 +1082,13 @@ class TestCompletePreset(unittest.TestCase):
         greeter_spec.loader.exec_module(greeter)
         for name, palette in cg.PALETTES.items():
             with self.subTest(palette=name):
-                wallpaper = ROOT / "assets" / palette.wallpaper
-                self.assertTrue(wallpaper.is_file())
-                self.assertEqual(greeter.GREETER_PALETTES[name][0], palette.wallpaper)
+                greeter_wallpaper = greeter.GREETER_PALETTES[name][0]
+                self.assertTrue((ROOT / "assets" / greeter_wallpaper).is_file())
+                if name != "iphone":
+                    # iphone's sign-in picture is intentionally different (the penguin).
+                    self.assertEqual(greeter_wallpaper, palette.wallpaper)
         self.assertEqual(cg.PALETTES["iphone"].wallpaper, "darwin-glass-tahoe.jpg")
+        self.assertEqual(greeter.GREETER_PALETTES["iphone"][0], "darwin-glass-greeter-penguin.jpg")
 
     def test_palette_preserves_an_explicit_accent_override(self):
         with mock.patch.object(cg, "apply") as apply:
@@ -689,6 +1118,24 @@ class TestCompletePreset(unittest.TestCase):
             with self.subTest(effect=effect):
                 stylesheet = cg.extras.gtk_style(appearance, "ocean", "traffic", effect)
                 self.assertEqual(stylesheet, base + b"\n" + (appearance / f"{effect}-gtk4.css").read_bytes())
+
+    def test_3d_holographic_combines_both_finishes(self):
+        appearance = ROOT / "appearance"
+        base = cg.extras.gtk_style(appearance, "ocean", "traffic")
+        combined = cg.extras.gtk_style(appearance, "ocean", "traffic", "3d-holographic")
+        self.assertEqual(combined, base + b"\n" + (appearance / "tilt-gtk4.css").read_bytes()
+                         + b"\n" + (appearance / "holographic-gtk4.css").read_bytes())
+        self.assertEqual(cg.extras.effect_classes("3d-holographic"),
+                         "darwin-effect-tilt darwin-effect-holographic")
+        self.assertTrue(cg.extras.tilts("3d-holographic"))
+        self.assertEqual(cg.extras.dock_finish("3d-holographic"), "holographic")
+        with tempfile.TemporaryDirectory() as directory:
+            dock = Path(directory) / "dock"
+            shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
+            with mock.patch.object(cg, "run"):
+                cg.configure_tahoe_dock(dock, "3d-holographic", False)
+            self.assertIn("tiltDockIcon(renderer", (dock / "animator.js").read_text())
+            self.assertIn("dockFinish('holographic'", (dock / "extension.js").read_text())
 
     def test_firefox_effect_preserves_profile_styles(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -728,6 +1175,60 @@ class TestCompletePreset(unittest.TestCase):
                       "dconf-cli", "qt6-style-kvantum", "qt5-style-kvantum"),
         ])
 
+    def test_standalone_greeter_remove_is_a_no_op_when_nothing_is_staged(self):
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter = importlib.util.module_from_spec(greeter_spec)
+        greeter_spec.loader.exec_module(greeter)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with mock.patch.multiple(greeter, STATE=root / "previous.json", DESTINATION=root / "gdm-theme.gresource"), \
+                 mock.patch.object(greeter, "run") as run, \
+                 mock.patch("builtins.print") as printed:
+                greeter.remove()
+                run.assert_not_called()
+                printed.assert_called_once_with("No Darwin Glass greeter is installed. Nothing to remove.")
+
+    def test_standalone_greeter_remove_still_refuses_an_orphaned_resource(self):
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter = importlib.util.module_from_spec(greeter_spec)
+        greeter_spec.loader.exec_module(greeter)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            resource = root / "gdm-theme.gresource"
+            resource.write_bytes(b"theme")
+            with mock.patch.multiple(greeter, STATE=root / "previous.json", DESTINATION=resource), \
+                 mock.patch.object(greeter, "run") as run:
+                with self.assertRaisesRegex(RuntimeError, "rollback record is missing"):
+                    greeter.remove()
+                run.assert_not_called()
+
+    def test_greeter_settings_set_accent_hide_logo_and_are_removed(self):
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter = importlib.util.module_from_spec(greeter_spec)
+        greeter_spec.loader.exec_module(greeter)
+        self.assertEqual(set(greeter.GREETER_ACCENTS), set(greeter.GREETER_PALETTES))
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            settings = folder / "95-darwin-glass"
+            with mock.patch.multiple(greeter, GDM_DCONF=folder, SETTINGS=settings):
+                greeter.write_settings("iphone")
+                text = settings.read_text()
+                self.assertIn("[org/gnome/desktop/interface]\naccent-color='blue'", text)
+                self.assertIn("[org/gnome/login-screen]\nlogo=''", text)
+                self.assertEqual(settings.stat().st_mode & 0o777, 0o644)
+                greeter.write_settings("cyber")
+                self.assertIn("accent-color='green'", settings.read_text())
+                self.assertEqual([path.name for path in folder.iterdir()], [settings.name])
+                greeter.remove_settings()
+                self.assertFalse(settings.exists())
+                # A file Darwin Glass did not write is never overwritten or deleted.
+                settings.write_text("[org/gnome/login-screen]\nlogo='/mine.png'\n")
+                with self.assertRaisesRegex(RuntimeError, "did not write it"):
+                    greeter.write_settings("iphone")
+                with mock.patch("builtins.print"):
+                    greeter.remove_settings()
+                self.assertIn("/mine.png", settings.read_text())
+
     def test_automatic_greeter_removal_respects_installation_owner(self):
         greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
         greeter = importlib.util.module_from_spec(greeter_spec)
@@ -737,10 +1238,14 @@ class TestCompletePreset(unittest.TestCase):
             state, resource = root / "previous.json", root / "gdm-theme.gresource"
             resource.write_bytes(b"theme")
             state.write_text(json.dumps({"owner": "same", "value": "/theme.gresource", "status": "auto"}))
-            with mock.patch.multiple(greeter, STATE=state, DESTINATION=resource), \
+            settings = root / "95-darwin-glass"
+            settings.write_text(greeter.settings_text("iphone"))
+            with mock.patch.multiple(greeter, STATE=state, DESTINATION=resource,
+                                     GDM_DCONF=root, SETTINGS=settings), \
                  mock.patch.object(greeter, "alternative", return_value=(resource, "manual")), \
                  mock.patch.object(greeter, "run") as run:
                 greeter.remove("other")
+                self.assertTrue(settings.is_file())
                 run.assert_not_called()
                 self.assertTrue(state.is_file())
                 greeter.remove("same")
@@ -748,6 +1253,7 @@ class TestCompletePreset(unittest.TestCase):
                     mock.call("update-alternatives", "--auto", greeter.GROUP),
                     mock.call("update-alternatives", "--remove", greeter.GROUP, resource),
                 ])
+                self.assertFalse(settings.exists())
             self.assertFalse(state.exists())
             self.assertFalse(resource.exists())
 
@@ -762,7 +1268,8 @@ class TestCompletePreset(unittest.TestCase):
             original.touch()
             previous = {"owner": "same", "value": str(original), "status": "auto"}
             state.write_text(json.dumps(previous))
-            with mock.patch.multiple(greeter, STATE=state, DESTINATION=resource), \
+            with mock.patch.multiple(greeter, STATE=state, DESTINATION=resource,
+                                     GDM_DCONF=root, SETTINGS=root / "95-darwin-glass"), \
                  mock.patch.object(greeter, "alternative", return_value=(resource, "manual")), \
                  mock.patch.object(greeter, "build") as build, \
                  mock.patch.object(greeter, "run") as run:
@@ -772,6 +1279,7 @@ class TestCompletePreset(unittest.TestCase):
                 run.assert_not_called()
                 greeter.sync("same", "cyber")
                 build.assert_called_once_with(original, resource, "cyber")
+                self.assertIn("accent-color='green'", (root / "95-darwin-glass").read_text())
                 self.assertEqual(run.call_args_list[-1], mock.call(
                     "update-alternatives", "--set", greeter.GROUP, resource))
             self.assertEqual(json.loads(state.read_text()), previous)
@@ -863,6 +1371,18 @@ class TestCompletePreset(unittest.TestCase):
             self.assertIn("app-picker-layout", args)
             return "[{'org.gnome.Nautilus.desktop': <{'position': <0>}>}]"
         self.assertEqual(cg.extras.app_grid_settings(run, Path("/unused"), with_folders=True), ({}, {}))
+
+    def test_unreadable_app_folder_is_skipped_not_fatal(self):
+        from unittest.mock import patch
+        class Locked(Path):
+            def glob(self, pattern):
+                raise PermissionError(13, "Permission denied")
+        self.assertEqual(cg.extras.desktop_files(Locked("/unused-locked-folder")), [])
+        with tempfile.TemporaryDirectory() as temporary:
+            apps = Path(temporary)
+            (apps / "org.gnome.Calculator.desktop").write_text("[Desktop Entry]\nName=Test\n")
+            self.assertEqual([path.name for path in cg.extras.desktop_files(apps)],
+                             ["org.gnome.Calculator.desktop"])
 
     def test_app_folders_use_installed_app_ids(self):
         from unittest.mock import patch
