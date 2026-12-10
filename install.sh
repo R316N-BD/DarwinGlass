@@ -46,8 +46,13 @@ if [ "${#missing[@]}" -gt 0 ]; then
 fi
 
 # 5. Hand off to the installer. Default to the setup menu when no action is given.
-action="${1:-setup}"
-[ "$#" -gt 0 ] && shift
+# A leading flag such as --replace-old is an install option, so ./install.sh --replace-old installs.
+if [ "$#" -gt 0 ] && [ "${1#-}" != "$1" ]; then
+    action=install
+else
+    action="${1:-setup}"
+    [ "$#" -gt 0 ] && shift
+fi
 
 if [ "$action" = "update" ]; then
     # Pull first. If the pull fails, nothing is removed. The exec replaces this
