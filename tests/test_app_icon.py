@@ -15,7 +15,7 @@ class AppIconTests(unittest.TestCase):
 
     def test_windows_use_the_same_app_id_as_the_icon_file(self):
         import re
-        gui = (ROOT / "darwin_setup_gui.py").read_text()
+        gui = (ROOT / "lib" / "darwin_setup_gui.py").read_text()
         app_id = re.search(r'APP_ID = "([^"]+)"', gui).group(1)
         self.assertEqual(ICON.stem, app_id)
 

@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("darwin_guide", ROOT / "darwin_guide.py")
+spec = importlib.util.spec_from_file_location("darwin_guide", ROOT / "lib" / "darwin_guide.py")
 guide = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guide)
 
@@ -86,7 +86,7 @@ class TestOneWindow(unittest.TestCase):
         self.assertEqual(desktop.argv, ("py", "darwin-glass.py", *guide.DEFAULT_DESKTOP, "--replace-old"))
 
     def test_setup_and_guide_share_one_window(self):
-        app = (ROOT / "darwin_app.py").read_text()
+        app = (ROOT / "lib" / "darwin_app.py").read_text()
         self.assertIn('add_titled(self.setup, "setup", "Setup")', app)
         self.assertIn('add_titled(self.guide, "guide", "Guide")', app)
         self.assertIn("guide_page(Gtk, root, self.setup.chosen_arguments)", app)

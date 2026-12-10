@@ -1,6 +1,38 @@
-# Darwin Glass
+<p align="center">
+  <img src="assets/darwin-glass.svg" alt="" width="96">
+</p>
 
-**A macOS-style desktop for GNOME Linux:** floating dock, glass panels, Spotlight-style search, widgets, and MacTahoe app styling, all reversible.
+<h1 align="center">Darwin Glass</h1>
+
+<p align="center">
+  <b>A macOS-style desktop for GNOME on Linux.</b><br>
+  Floating dock, glass panels, Spotlight-style search, widgets and matching app styling. Every change can be undone.
+</p>
+
+<p align="center">
+  <a href="https://github.com/R316N-BD/DarwinGlass/actions/workflows/ci.yml"><img src="https://github.com/R316N-BD/DarwinGlass/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-blue" alt="Licence: GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/GNOME-48%E2%80%9351-4a86cf" alt="GNOME 48–51">
+  <img src="https://img.shields.io/badge/Ubuntu-recommended-e95420" alt="Ubuntu recommended">
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#update">Update</a> ·
+  <a href="#undo">Undo</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+## Features
+
+- **Mac-style dock** with magnification, running-app indicators, Downloads and Trash, and an automatic fallback dock if it ever fails.
+- **Glass top bar and Quick Settings** with a battery percentage, side-by-side Wi-Fi and Bluetooth, and volume and brightness sliders.
+- **Spotlight** on Ctrl+Space, with `>` actions for settings and folders.
+- **Desktop widgets:** clock and calendar cards, plus an optional weather card.
+- **Finishes:** 3D Holographic (default), Glass, 3D Tilt or Holographic, plus a Siri-style screen-edge glow.
+- **Matching everywhere:** GTK3, GTK4/libadwaita, Flatpak, Qt (Kvantum), Firefox, the lock screen, the Ubuntu sign-in screen and the boot splash.
+- **Safe to try:** extension code is checked before anything changes, a sign-in notice explains if GNOME turns extensions off after a crash, and `remove` restores your previous desktop.
 
 Darwin Glass pairs the floating Dash2Dock Lite from MacOS-26-Gnome with the Golden Gate glass panel, WhiteSur icons, and MacTahoe or WhiteSur app styling. The dock shows running apps and includes Show Applications, Downloads, and Trash. Full enables the MacTahoe theme, Spotlight actions, and interactive clock and calendar cards.
 
@@ -22,7 +54,7 @@ cd DarwinGlass
 ./install.sh
 ```
 
-`install.sh` checks that you are in a supported GNOME session, installs any missing apt packages, then opens the setup menu. Anything after `./install.sh` is passed to `darwin-glass.py`, for example `./install.sh install --spotlight --widgets both`. Log out and back in to finish.
+`install.sh` checks that you are in a supported GNOME session, installs any missing apt packages, then opens the Darwin Glass window. Anything after `./install.sh` is passed to `darwin-glass.py`, for example `./install.sh install --spotlight --widgets both`. Log out and back in to finish.
 
 ## Update
 
@@ -65,26 +97,20 @@ git clone https://github.com/R316N-BD/DarwinGlass.git
 cd DarwinGlass
 ```
 
-Open the step-by-step guide as your regular user:
-
-```sh
-python3 darwin-glass.py guide
-```
-
-The guide walks through each step in order and explains why it matters: system packages (including Plymouth for the boot splash), the desktop, the optional login screen, the boot splash, and a restart. Each step runs in a visible terminal so sudo prompts and progress are never hidden. **Run everything** runs every step in one terminal. It asks for your password once, then reuses that approval for each step. Required steps stop the chain at the first failure. The login screen is optional: if it can't be applied, it is skipped and the rest still runs. Restart stays a separate button.
-
-If you prefer the chooser with all the options, open it instead:
+Open the Darwin Glass window as your regular user:
 
 ```sh
 python3 darwin-glass.py gui
 ```
 
-1. **Full install** sets up the desktop and uses sudo for missing Ubuntu packages and the supported GDM login theme.
-2. **Desktop only** applies the same desktop preset using your existing packages. This is the default choice and runs without sudo.
+The window has two tabs:
 
-Choose an appearance, colors, surface effect, dock, widgets, Spotlight, wallpaper, Flatpak and Qt themes, and the login screen (Full only) before clicking **Install**. Setup opens a terminal for installation progress and sudo prompts. On Ubuntu, the graphical chooser needs `python3-gi` and `gir1.2-gtk-4.0`. Full installs those packages when needed.
+- **Setup** is where you choose your desktop: install type, light or dark, colours, finish, dock, widgets, Spotlight, solid glass, edge glow, wallpaper, Flatpak and Qt themes, and the login screen. **Install** opens a terminal for progress and password prompts.
+  - **Full install** sets up the desktop and uses sudo for missing Ubuntu packages and the supported GDM login theme.
+  - **Desktop only** applies the same desktop with your existing packages, without sudo.
+- **Guide** walks through packages, desktop, login screen, boot splash and restart, one step at a time, and explains each. Its desktop step installs the choices from the Setup tab. **Run everything** runs every step in one terminal and asks for your password once. Required steps stop at the first failure; the login screen is optional and is skipped if it can't be applied. The Guide also has **Update**, **Remove** and automatic update check buttons.
 
-Running `python3 darwin-glass.py` from an interactive GNOME terminal opens the same chooser when GTK is available. Use `python3 darwin-glass.py setup --terminal` for the text menu. For an existing installation, the graphical chooser offers **Open Appearance Settings** and **Restore previous desktop**.
+`python3 darwin-glass.py guide` opens the same window on the Guide tab. Running `python3 darwin-glass.py` from a GNOME terminal opens the window when GTK is available; `python3 darwin-glass.py setup --terminal` gives a text menu instead. The window needs `python3-gi` and `gir1.2-gtk-4.0`, which Full installs when needed. Once Darwin Glass is installed, the Setup tab offers **Open Appearance Settings**, **Install update** and **Restore previous desktop**.
 
 If a previous install left files without a saved installation record, setup offers **Back up and replace old Darwin Glass files**. The installer prints the backup path and leaves unrelated themes and extensions in place. For the equivalent Full install from the terminal, run `python3 darwin-glass.py install --full --replace-old`.
 
@@ -294,7 +320,7 @@ With the Golden Gate dock, use **Glass opacity** to move the dock and top panel 
 - **Restore preset defaults** loads the original preset values into the draft. Select **Apply** to use them.
 - **Reload** reads the current desktop settings again.
 
-Use the setup menu or `remove` to restore the desktop settings from before installation.
+Use **Restore previous desktop** in the Darwin Glass window, or `remove`, to restore the desktop settings from before installation.
 
 ## Undo
 
@@ -330,7 +356,7 @@ Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE
 - **GTK3:** the WhiteSur or MacTahoe theme goes into your user themes folder (`~/.local/share/themes`).
 - **GTK4 / libadwaita:** newer GNOME apps ignore the classic GTK theme setting. The expanded install writes CSS into `~/.config/gtk-4.0/`, which libadwaita loads on top of Adwaita.
 - **GNOME Shell:** the shell look comes from the theme's `gnome-shell` files, the bundled extensions, and the User Themes extension where it applies.
-- **Blur and glass:** the backdrop blur and glass refraction come from the extensions (Blur My Shell and the Liquid Glass widgets), not from CSS alone. The window style is set with `--effect glass`, `tilt`, or `holographic`, and motion with `--reduced-motion`.
+- **Blur and glass:** the backdrop blur and glass refraction come from the extensions (Blur My Shell and the Liquid Glass widgets), not from CSS alone. The finish is set with `--effect 3d-holographic` (default), `glass`, `tilt` or `holographic`, and motion with `--reduced-motion`.
 - **Reproducibility:** upstream components are pinned to specific commits, and their licence notices are kept.
 
 ## Supported distributions
@@ -355,8 +381,24 @@ Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE
 
 - Pinned, reproducible upstreams (MacTahoe, Golden Gate, MacOS-26-Gnome pieces).
 - Full undo and restore of your previous desktop settings.
-- Window styles (glass, 3D tilt, holographic, and a Siri-style edge glow) and accent palettes.
+- Finishes (3D Holographic, Glass, 3D Tilt and Holographic, plus a Siri-style edge glow) and accent palettes.
 - Careful GNOME 48–51 compatibility handling.
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `install.sh` | Entry point: checks the session, installs packages, opens the window; `update` reinstalls with your options |
+| `darwin-glass.py` | The installer and every command (`install`, `remove`, `status`, `doctor`, `diagnose`, `gui`, `guide`, `settings`…) |
+| `darwin-greeter.py`, `darwin-splash.py` | Ubuntu sign-in screen and boot splash (need root) |
+| `lib/` | Installer modules: window, guide, settings, palettes, extension checks, diagnostics, updates |
+| `extensions/` | Darwin Glass's own GNOME Shell extensions (widgets, effects, lock screen, Tahoe dock) |
+| `integrations/` | Code Darwin Glass adds to the bundled extensions |
+| `appearance/` | CSS for GTK4, Firefox, Quick Settings, finishes and the sign-in screen |
+| `assets/`, `fonts/`, `previews/` | Wallpapers, icons, fonts and README images |
+| `vendor/` | Pinned copies of the upstream themes and extensions, with their licences |
+| `extras/` | Optional tweaks outside the installer, see [extras/README.md](extras/README.md) |
+| `tests/` | Unit tests, run with `python3 -m unittest tests/test_*.py` |
 
 ## Contributing
 

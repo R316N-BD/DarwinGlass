@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("darwin_updates", ROOT / "darwin_updates.py")
+spec = importlib.util.spec_from_file_location("darwin_updates", ROOT / "lib" / "darwin_updates.py")
 updates = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(updates)
 

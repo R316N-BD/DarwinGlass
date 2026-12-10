@@ -9,7 +9,7 @@ from pathlib import Path
 
 CREDIT = "Made by R316N-BD · github.com/R316N-BD/DarwinGlass"
 APP_ID = "io.github.r316n_bd.DarwinGlass"
-ICON_DIR = Path(__file__).resolve().parent / "assets" / "icons"
+ICON_DIR = Path(__file__).resolve().parents[1] / "assets" / "icons"
 
 
 def apply_app_icon(window, gtk):
