@@ -1012,8 +1012,11 @@ class TestDisplayAndDisableSafety(unittest.TestCase):
             with mock.patch.object(cg, "run"):
                 cg.configure_tahoe_dock(dock, "glass", False)
             text = (dock / "extension.js").read_text()
+            dock_code = (dock / "dock.js").read_text()
         self.assertIn(cg.TAHOE_MONITORS_REBUILD, text)
         self.assertIn("this.recreateAllDocks();\n        this.animate({ refresh: true });", text)
+        # The old dock's bounce animation can outlive the rebuild; it must not fail.
+        self.assertIn("_findIcons() {\n      if (!this.dash) {\n        return [];", dock_code)
 
     def test_top_bar_skips_destroyed_items_when_turned_off(self):
         # Re-adding a destroyed item crashed GNOME Shell with signal 11.

@@ -303,6 +303,19 @@ TAHOE_MONITORS_REBUILD = """      'monitors-changed',
       },
 """
 
+TAHOE_FIND_ICONS = """    _findIcons() {
+      if (this._icons && !this._dragging) {
+"""
+# Rebuilding the dock destroys the old one while its launch-bounce animation can still be
+# running. That animation then asks the destroyed dock for its icons, this.dash is null,
+# and the error makes the watchdog give up on the dock. A destroyed dock has no icons.
+TAHOE_FIND_ICONS_SAFE = """    _findIcons() {
+      if (!this.dash) {
+        return [];
+      }
+      if (this._icons && !this._dragging) {
+"""
+
 
 def configure_tahoe_dock(extension, effect, reduced_motion):
     meta = extension / "metadata.json"
@@ -323,6 +336,7 @@ def configure_tahoe_dock(extension, effect, reduced_motion):
     replace_once(extension / "extension.js", "import St from 'gi://St';\n",
                  "import St from 'gi://St';\nimport Clutter from 'gi://Clutter';\n")
     replace_once(extension / "extension.js", TAHOE_MONITORS_CHANGED, TAHOE_MONITORS_REBUILD)
+    replace_once(extension / "dock.js", TAHOE_FIND_ICONS, TAHOE_FIND_ICONS_SAFE)
     extras.stage_tahoe_dock_effects(extension, ROOT, effect, reduced_motion, replace_once)
 
 
