@@ -435,6 +435,8 @@ def apply_qt_palette(theme, palette):
 
 
 def icon_id_matches(app, name):
+    # Launcher ids mix separators: github_desktop.desktop is GitHub Desktop.
+    name = name.replace("_", "-")
     return re.search(r"(?<![a-z0-9])" + re.escape(app) + r"(?![a-z0-9])", name)
 
 
@@ -603,6 +605,58 @@ def expand_dock(extension, appearance, replace_once):
         this._box.add_child(grid);
 
         for (const app of favs) {""")
+
+
+def stage_battery_percentage(extension, replace_once):
+    """Show GNOME's battery percentage beside Golden Gate's battery icon.
+
+    Golden Gate hides GNOME's own status indicators, which hold the percentage
+    text, and mirrors only the icon. This copies the text and its visibility,
+    so Settings > Power > Show Battery Percentage works again.
+    """
+    path = extension / "modules/topbar.js"
+    replace_once(path, "        this._batteryButton.add_child(this._batteryIcon);\n",
+                 """        // A panel button lays out one child, so the icon and percentage share a box.
+        this._darwinBatteryBox = new St.BoxLayout({style_class: 'darwin-battery-box'});
+        this._darwinBatteryBox.add_child(this._batteryIcon);
+        this._darwinBatteryLabel = new St.Label({
+            style_class: 'darwin-battery-percentage',
+            style: 'margin-left: 4px;',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        this._darwinBatteryBox.add_child(this._darwinBatteryLabel);
+        this._batteryButton.add_child(this._darwinBatteryBox);
+""")
+    replace_once(path, "            this._batteryIcon, this._batteryButton);\n    }\n",
+                 """            this._batteryIcon, this._batteryButton);
+        this._darwinBindBatteryPercentage(quick._system?._percentageLabel);
+    }
+
+    _darwinBindBatteryPercentage(source) {
+        const label = this._darwinBatteryLabel;
+        if (!source || !label)
+            return;
+        const existing = this._statusIconBindings.get('battery-percentage');
+        if (existing?.source === source)
+            return;
+        if (existing)
+            this._disconnectSignals(existing.signals);
+        const signals = [];
+        const sync = () => {
+            try {
+                label.text = source.text ?? '';
+                label.visible = !!source.visible && label.text !== '';
+            } catch (_e) {}
+        };
+        sync();
+        for (const property of ['text', 'visible'])
+            this._connect(source, `notify::${property}`, sync, signals);
+        this._statusIconBindings.set('battery-percentage', {source, signals});
+    }
+""")
+    replace_once(path, "this._wifiIcon = this._batteryIcon = null;",
+                 "this._wifiIcon = this._batteryIcon = this._darwinBatteryLabel = this._darwinBatteryBox = null;")
 
 
 def stage_golden_dock_interactions(extension, root, replace_once):

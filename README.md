@@ -242,7 +242,7 @@ Run the following from your GNOME desktop after reproducing an issue. For instal
 python3 darwin-glass.py diagnose
 ```
 
-The command prints the path of a new text report in your home folder. It records GNOME and extension states, wallpaper file availability, the selected sign-in theme, and counts of relevant shell log events. It writes the report locally without changing desktop settings or uploading logs. You can use `--output PATH` to choose a new file.
+The command prints the path of a new text report in your home folder. It records GNOME and extension states, wallpaper file availability, the selected sign-in theme, counts of relevant shell log events, GNOME Shell crashes this boot with the extensions in each crash, and launchers whose icon no installed theme provides. It writes the report locally without changing desktop settings or uploading logs. You can use `--output PATH` to choose a new file.
 
 To manage a standalone greeter separately:
 
@@ -338,6 +338,8 @@ Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE
 
 ## Troubleshooting
 
+- **Dock and top bar suddenly missing:** GNOME Shell probably crashed, and GNOME turned every extension off to protect itself. While Darwin Glass is installed, a notice appears at sign-in when this happens, with buttons to turn extensions back on or save a report. `python3 darwin-glass.py doctor` and `diagnose` also say whether GNOME Shell crashed and which extension was in the crash. To turn extensions back on by hand: `gsettings set org.gnome.shell disable-user-extensions false`.
+- **Install stopped with "Stopped before changing anything":** before installing, Darwin Glass checks the extension code it prepared: missing imports, window options your GNOME Shell rejects, and syntax errors (with `gjs`). Nothing on your desktop has changed. Run `git pull` for a fixed version, or open an issue with the lines it printed.
 - **Extensions not enabling:** make sure extensions are allowed, then log out and back in. Check `gnome-extensions list`.
 - **GTK4 apps still look default:** reopen the apps.
 - **Blur or glass missing or slow:** check that the extensions are enabled, try `--reduced-motion` or a lighter `--effect glass`, and check your GPU drivers.

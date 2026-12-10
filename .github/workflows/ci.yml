@@ -10,5 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install GJS for the extension syntax checks
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gjs
       - name: Run Darwin Glass checks
-        run: python3 tests/test_darwin_glass.py
+        # Every test file, not only test_darwin_glass.py.
+        run: python3 -m unittest tests/test_*.py
