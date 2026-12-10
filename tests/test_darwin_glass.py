@@ -253,6 +253,17 @@ class TestVisualCompleteness(unittest.TestCase):
             cg.main(["install", "--weather", "Paris, France", "--dry-run"])
         apply.assert_not_called()
 
+    def test_repo_fonts_are_default_and_font_dir_overrides(self):
+        with mock.patch.object(cg, "apply") as apply:
+            cg.main(["install", "--dry-run", "--full"])
+        args = apply.call_args.args[0]
+        self.assertEqual(args.font_dir, cg.ROOT / "fonts")
+        self.assertEqual(args.font_name, cg.REPO_FONT_NAME)
+        with mock.patch.object(cg, "apply") as apply:
+            cg.main(["install", "--dry-run", "--full", "--font-dir", "/tmp", "--font-name", "Custom 11"])
+        args = apply.call_args.args[0]
+        self.assertEqual((str(args.font_dir), args.font_name), ("/tmp", "Custom 11"))
+
     def test_gui_edge_glow_switch_maps_to_cli_flag(self):
         base = dict(spotlight=True, keep_wallpaper=False, reduced_motion=False,
                     flatpak=True, qt=True, greeter=True)
