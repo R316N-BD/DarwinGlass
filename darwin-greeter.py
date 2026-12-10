@@ -21,7 +21,8 @@ DESTINATION = DIRECTORY / GROUP
 STATE = DIRECTORY / "previous.json"
 PREFIX = "/org/gnome/shell/theme/"
 GREETER_PALETTES = {
-    "iphone": ("darwin-glass-tahoe.jpg", "#191b22", "#84baff"),
+    # The sign-in screen uses its own picture; the desktop wallpaper is unchanged.
+    "iphone": ("darwin-glass-greeter-penguin.jpg", "#191b22", "#84baff"),
     "ubuntu": ("darwin-glass-ubuntu.svg", "#2c1024", "#ffa676"),
     "cyber": ("darwin-glass-cyber.jpg", "#0d1b21", "#79ecae"),
 }
