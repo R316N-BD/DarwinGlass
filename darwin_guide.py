@@ -84,6 +84,12 @@ def python_for_guide():
     return sys.executable
 
 
+def automatic_checks_on():
+    """True when the daily update-check timer is installed."""
+    from darwin_updates import UNIT, USER_UNITS
+    return (USER_UNITS / f"{UNIT}.timer").exists()
+
+
 def chained_argv(all_steps):
     """Everything in one terminal, with one password prompt.
 
@@ -199,6 +205,14 @@ def launch_guide(root=None):
                 buttons.append(self._button(label, self._next))
             else:
                 buttons.append(self._button("Close", lambda *_: self.close(), suggested=True))
+            # Maintenance lives here too, so you never need a terminal command for it.
+            upkeep = Gtk.Box(spacing=8, halign=Gtk.Align.START)
+            self.box.append(upkeep)
+            upkeep.append(self._button("Update Darwin Glass", self._update))
+            upkeep.append(self._button(
+                "Turn off automatic update checks" if automatic_checks_on()
+                else "Turn on automatic update checks", self._toggle_automatic_checks))
+            upkeep.append(self._button("Remove Darwin Glass", self._remove))
             footer = self._label(CREDIT, css="dim-label")
             footer.set_xalign(0.5)
 
@@ -219,6 +233,16 @@ def launch_guide(root=None):
             self.index = len(all_steps) - 1
             self._show()
             self.status.set_text(error or "Running in a terminal. Restart when it finishes.")
+
+        def _update(self, *_):
+            self._run(["bash", "install.sh", "update"])
+
+        def _toggle_automatic_checks(self, *_):
+            state = "off" if automatic_checks_on() else "on"
+            self._run([python_for_guide(), "darwin-glass.py", "auto-updates", state])
+
+        def _remove(self, *_):
+            self._run([python_for_guide(), "darwin-glass.py", "remove"])
 
         def _next(self, *_):
             self.index = min(self.index + 1, len(all_steps) - 1)
