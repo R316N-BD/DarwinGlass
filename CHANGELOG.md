@@ -5,6 +5,7 @@ All notable changes to Darwin Glass will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Genie effect when you minimize a window, landing on its dock icon (`--genie`), and wobbly windows while you drag them (`--wobbly`, GNOME 49–51). Both are on in Full, have switches in the Setup tab, and are off with `--reduced-motion`.
 - Step-by-step guide and setup window: packages, desktop, login screen, boot splash and restart, with a "Run everything" button that asks for your password once.
 - Ubuntu sign-in screen theme with its own accent colour, the Darwin Glass picture, and no Ubuntu logo.
 - Boot splash showing the Darwin Glass picture. Boot files are backed up and restored on remove.

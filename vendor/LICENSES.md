@@ -9,9 +9,11 @@ Each vendored folder keeps the licence files that came with its upstream. This p
 | Just Perfection (top-bar and shell tweaks) | `vendor/tahoe/extensions/just-perfection-desktop@just-perfection/` | GPL-3.0 | `LICENSE` in that folder |
 | Blur My Shell | `vendor/tahoe/extensions/blur-my-shell@aunetx/` | GPL-3.0 | `LICENSE` in that folder |
 | Spotlight | `vendor/tahoe/extensions/spotlight@nin/` | GPL-3.0 | `LICENSE` in that folder |
+| Magic Lamp (genie minimize) | `vendor/tahoe/extensions/compiz-alike-magic-lamp-effect@hermes83.github.com/` | GPL-3.0 | `LICENSE` in that folder |
+| Compiz windows effect (wobbly windows) | `vendor/wobbly/` | GPL-3.0 | `vendor/wobbly/LICENSE` |
 | WhiteSur GTK theme (including the solid variants) | `vendor/whitesur/` | MIT (Copyright 2021 WhiteSur Developers) | `vendor/whitesur/COPYING` |
 | WhiteSur icon theme | `vendor/icons/` | GPL-3.0 | `vendor/icons/COPYING`, `AUTHORS` |
-| Accent palette (16 colours) | `darwin_extras.py` | MIT (Copyright 2025 Kayozxo, GNOME-macOS-Tahoe) | Notice in the code comment |
+| Accent palette (16 colours) | `lib/darwin_extras.py` | MIT (Copyright 2025 Kayozxo, GNOME-macOS-Tahoe) | Notice in the code comment |
 
 ## Still missing or unverified
 
@@ -19,6 +21,6 @@ Each vendored folder keeps the licence files that came with its upstream. This p
 - **Tray icons (AppIndicator Support):** not added. Its upstream LICENSE is GPL-2.0, which is not compatible with GPL-3.0-only code unless it says "or later".
 - **Global Menu (`global-menu@unmade.space`, Orbit):** installed by the expanded preset, but its licence file isn't in this repo, and I haven't confirmed its licence.
 - **Liquid Glass widgets (`liquidglass-widgets@local`):** installed by the expanded preset, but there's no licence file, and its origin isn't documented.
-- **Darwin Glass's own code** (the installer, `darwin-greeter.py`, `darwin_extras.py`, and the lock and widget extensions): no licence chosen yet. Because it modifies GPL-3.0 code, GPL-3.0 is the likely choice.
+- **Darwin Glass's own code** is GPL-3.0 (the top-level `LICENSE`), which matches the GPL-3.0 code it modifies.
 
 Check these before publishing widely. This is not legal advice.

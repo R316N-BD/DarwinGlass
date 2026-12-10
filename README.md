@@ -31,6 +31,7 @@
 - **Spotlight** on Ctrl+Space, with `>` actions for settings and folders.
 - **Desktop widgets:** clock and calendar cards, plus an optional weather card.
 - **Finishes:** 3D Holographic (default), Glass, 3D Tilt or Holographic, plus a Siri-style screen-edge glow.
+- **Window motion:** windows pour into the dock with a genie effect when you minimize them, and wobble while you drag them.
 - **Matching everywhere:** GTK3, GTK4/libadwaita, Flatpak, Qt (Kvantum), Firefox, the lock screen, the Ubuntu sign-in screen and the boot splash.
 - **Safe to try:** extension code is checked before anything changes, a sign-in notice explains if GNOME turns extensions off after a crash, and `remove` restores your previous desktop.
 
@@ -139,9 +140,11 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--spotlight` / `--no-spotlight` | Enable Spotlight and its desktop actions, or keep native GNOME overview search. Full enables Spotlight by default. |
 | `--widgets clock`, `--widgets calendar`, `--widgets both`, or `--widgets none` | Select the Darwin Glass desktop cards. Full defaults to both cards. Choose `none` to turn off all Darwin Glass desktop widgets, including Timer and Music. |
 | `--light` | Use the light variant of the selected theme and a pale glass dock. The default is dark. |
-| `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. |
+| `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. Also turns off the genie and wobbly windows. |
+| `--genie` / `--no-genie` | Minimized windows pour into their dock icon (Magic Lamp). On in Full. |
+| `--wobbly` / `--no-wobbly` | Windows wobble like jelly while you drag them (Compiz windows effect, GNOME 49–51). This one comes from Compiz on Linux, not macOS. On in Full. |
 | `--dock auto` or `--dock golden-gate` | Automatic uses the Tahoe dock on GNOME 48–50 and switches to Golden Gate if the Tahoe dock fails to render. On GNOME 51 it installs Golden Gate. |
-| `--effect glass`, `tilt`, or `holographic` | Use glass with a soft edge glow, add beveled depth with pointer-responsive tilt, or use iridescent edges that change on hover and focus. Glass is the default. |
+| `--effect 3d-holographic`, `glass`, `tilt`, or `holographic` | 3D Holographic (the default) combines iridescent edges with beveled depth and pointer-responsive tilt. Glass uses a soft edge glow, Tilt adds the depth and tilt alone, and Holographic the iridescent edges alone. |
 | `--palette iphone`, `ubuntu`, or `cyber` | Choose Tahoe blue, aubergine and orange, or midnight tones and phosphor green. The palette applies to Darwin Glass surfaces, themed apps, the included wallpaper, and the greeter when installed. The default is `iphone`. |
 | `--keep-wallpaper` | Keep the current desktop background and picture mode. The lock screen still uses the selected palette's wallpaper. |
 | `--expanded` | Add Firefox, MacTahoe GTK4, the app-grid launcher, icon overrides, Orbit menus, and desktop extras. |
@@ -343,6 +346,7 @@ Log out and back in after removing. If Full themed the Ubuntu sign-in screen, re
 | Standard GTK3 | [WhiteSur GTK](https://github.com/vinceliuice/WhiteSur-gtk-theme/tree/99247ecd219bdc1c7409baff062b4aafcf1102a7) |
 | Icons | [WhiteSur icons](https://github.com/vinceliuice/WhiteSur-icon-theme/tree/73d8040da51a9ed74e47c7366e7e9ff437601a5c) |
 | Cursor theme | [MacTahoe cursors](https://github.com/vinceliuice/MacTahoe-icon-theme/tree/839848b9a8a38a92a6936e30c4abe35cc6f2546d) (GPL-3.0) |
+| Genie and wobbly windows | [Magic Lamp](https://github.com/hermes83/compiz-alike-magic-lamp-effect) (in the MacOS-26-Gnome bundle) and [Compiz windows effect](https://github.com/hermes83/compiz-windows-effect/tree/891f3721a9f8935e6f8b2b01948e0394af2dce48) (GPL-3.0) |
 | Fonts | [Inter](https://github.com/rsms/inter) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) via [google/fonts](https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4) (OFL-1.1) |
 
 The installer fetches upstream components from pinned revisions and preserves their license notices. Offline installs use the `mactahoe` checkout for GTK, `mactahoe-qt` for Kvantum, and `user-themes` when staging User Themes for GNOME 51. The editable preview artwork is in [previews/source](previews/source). The artwork includes WhiteSur icons and the Golden Gate bridge mark. See the [WhiteSur authors](previews/WHITESUR-AUTHORS) and the [GPL 3.0 license for the included upstream artwork](previews/COPYING-GPL-3.0).

@@ -1003,6 +1003,50 @@ class TestSavedOptions(unittest.TestCase):
                          ["--font-name", "SF Pro 11", "--full"])
 
 
+class TestWindowMotion(unittest.TestCase):
+    def options(self, *extra):
+        with mock.patch.object(cg, "apply") as apply:
+            self.assertEqual(cg.main(["install", *extra, "--dry-run"]), 0)
+        return apply.call_args.args[0]
+
+    def test_full_turns_on_the_genie_and_wobbly_windows(self):
+        args = self.options("--full")
+        self.assertTrue(args.genie)
+        self.assertTrue(args.wobbly)
+
+    def test_reduced_motion_and_no_flags_turn_them_off(self):
+        self.assertFalse(self.options("--full", "--reduced-motion").genie)
+        self.assertFalse(self.options("--full", "--reduced-motion", "--wobbly").wobbly)
+        self.assertFalse(self.options("--full", "--no-wobbly").wobbly)
+        self.assertFalse(self.options().genie)
+
+    def test_genie_hands_off_from_golden_gate_to_magic_lamp(self):
+        # Golden Gate's own genie would play on top of Magic Lamp when the backup dock runs.
+        args = self.options("--full")
+        with mock.patch.object(cg, "run", return_value=""):
+            values = cg.settings(args, "Theme", "icon", Path("/tmp/wall.jpg"), tahoe_dock=True)
+        self.assertEqual(values[cg.SHELL + "extensions/golden-gate-gnome/dock-minimize-effect"], "none")
+        self.assertIs(values[cg.TAHOE_DOCK_SETTINGS + "lamp-app-animation"], True)
+
+    def test_wobbly_windows_are_vendored_at_the_pin_and_stage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            staged = Path(directory) / cg.extras.WOBBLY
+            with mock.patch.object(cg, "run"):
+                cg.stage_extension(cg.source("wobbly", Path(directory), None), staged, "50", cg.extras.WOBBLY)
+            self.assertTrue((staged / "src/effects/wobbly.js").is_file())
+            self.assertEqual(json.loads((staged / "metadata.json").read_text())["version"],
+                             cg.PINNED_EXTENSION_VERSION)
+
+    def test_setup_window_only_passes_switches_that_are_off(self):
+        base = dict(spotlight=True, keep_wallpaper=False, reduced_motion=False,
+                    flatpak=True, qt=True, greeter=True)
+        on = install_arguments("full", "dark", "iphone", "glass", "both", **base)
+        self.assertNotIn("--no-genie", on)
+        off = install_arguments("full", "dark", "iphone", "glass", "both", genie=False, wobbly=False, **base)
+        self.assertIn("--no-genie", off)
+        self.assertIn("--no-wobbly", off)
+
+
 class TestDisplayAndDisableSafety(unittest.TestCase):
     def test_dock_rebuilds_when_the_display_changes(self):
         # Changing the scale with fractional scaling only emits monitors-changed.

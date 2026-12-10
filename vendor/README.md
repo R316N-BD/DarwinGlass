@@ -8,6 +8,7 @@ The installer uses these copies automatically, so it no longer downloads anythin
 | --- | --- | --- | --- |
 | `golden-gate/` | CarmiMbantu/golden-gate-gnome | `a3a40ad` | GPL-3.0 (`LICENSE`) |
 | `tahoe/` | xnoviiq/MacOS-26-Gnome | `c3eb105` | MIT (`LICENSE`) |
+| `wobbly/` | hermes83/compiz-windows-effect | `891f372` | GPL-3.0 (`LICENSE`) |
 | `whitesur/` | vinceliuice/WhiteSur-gtk-theme | `d578265` | MIT (`COPYING`) |
 | `icons/` | vinceliuice/WhiteSur-icon-theme | `73d8040` | GPL-3.0 (`COPYING`) |
 

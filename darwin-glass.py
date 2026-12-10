@@ -98,6 +98,9 @@ SOURCES = {
               ["/install.sh", "/src/", "/links/", "/COPYING", "/AUTHORS"]),
     "cursors": ("vinceliuice/MacTahoe-icon-theme", "839848b9a8a38a92a6936e30c4abe35cc6f2546d",
                 ["/cursors/dist-dark/", "/cursors/LICENSE"]),
+    "wobbly": ("hermes83/compiz-windows-effect", "891f3721a9f8935e6f8b2b01948e0394af2dce48",
+               ["/extension.js", "/prefs.js", "/settings_data.js", "/metadata.json", "/LICENSE",
+                "/src/", "/schemas/"]),
     "fonts": ("google/fonts", "1179807583d55291a13604e30b6affd988d08bb4",
               ["/ofl/inter/", "/ofl/jetbrainsmono/"]),
 }
@@ -464,7 +467,7 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
         "dock-liquid-glass-bounce": not gentle,
         "dock-blur-sigma": 0 if gentle else 16,
         "dock-launch-animation": not gentle,
-        "dock-minimize-effect": "none" if gentle else "genie",
+        "dock-minimize-effect": "none" if gentle or getattr(args, "genie", False) else "genie",
         "dock-minimize-genie-duration": 430.0,
         "hide-native-dash": False,
         "animation-profile": "none" if gentle else "dynamic",
@@ -475,6 +478,8 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
         channels = rgb(extras.ACCENTS[args.accent][2 if args.light else 1])
         tint = (*(channel / 255 for channel in channels), dock_opacity)
         values.update({TAHOE_DOCK_SETTINGS + key: value for key, value in {
+            # Hands Magic Lamp the dock icon, so the genie lands on the right app.
+            "lamp-app-animation": bool(getattr(args, "genie", False)),
             "dock-location": 0,
             "panel-mode": False,
             "autohide-dash": False,
@@ -920,6 +925,13 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             additions.append(extras.ROUNDED)
         else:
             print("Rounded corners declare GNOME 48–50; skipped on this Shell.")
+    if args.genie:
+        additions.append(extras.MAGIC_LAMP)
+    if args.wobbly:
+        if shell_version in {"49", "50", "51"}:
+            additions.append(extras.WOBBLY)
+        else:
+            print("Wobbly windows declare GNOME 49–51; skipped on this Shell.")
     if args.shell_theme:
         existing = extras.compatible_extension(search_dirs, (extras.USER_THEME,), shell_version)
         if existing:
@@ -930,7 +942,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             print("Install the User Themes extension for this GNOME version to enable the optional Shell theme.")
     use_shell_theme = extras.USER_THEME in (*additions, *reuse)
     build_user_themes_51 = shell_version == "51" and extras.USER_THEME in additions
-    tahoe_extensions = [uuid for uuid in additions if uuid != extras.LOCK
+    tahoe_extensions = [uuid for uuid in additions if uuid not in (extras.LOCK, extras.WOBBLY)
                         and (uuid != extras.USER_THEME or not build_user_themes_51)]
     flatpak_configs = extras.flatpak_configs(HOME, run) if args.flatpak_gtk else []
     use_mactahoe = args.app_theme == "tahoe" or args.expanded or use_shell_theme or bool(flatpak_configs)
@@ -992,6 +1004,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             planned.discard("cursors")
         if not args.fonts:
             planned.discard("fonts")
+        if extras.WOBBLY not in additions:
+            planned.discard("wobbly")
         if args.sources:
             print(f"Would use local sources: {args.sources}")
         else:
@@ -1138,6 +1152,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 checkout = source("user-themes", staging, args.sources)
                 extension_source = staging / "built-user-themes"
                 build_user_themes(checkout, extension_source)
+            elif extension_id == extras.WOBBLY:
+                extension_source = source("wobbly", staging, args.sources)
             else:
                 root = ROOT if extension_id == extras.LOCK else tahoe
                 extension_source = root / "extensions" / extension_id
@@ -1743,6 +1759,11 @@ def install_options(args):
         args.qt_theme = args.full
     if args.system is None:
         args.system = args.full
+    for motion in ("genie", "wobbly"):
+        if args.reduced_motion:
+            setattr(args, motion, False)
+        elif getattr(args, motion) is None:
+            setattr(args, motion, args.full)
     return args
 
 
@@ -1751,7 +1772,12 @@ def main(argv=None):
     actions = parser.add_subparsers(dest="action")
     install = actions.add_parser("install", help="install the theme in the current user account")
     install.add_argument("--light", action="store_true", help="apply the light app theme and dock variants")
-    install.add_argument("--reduced-motion", action="store_true", help="reduce blur and dock animation")
+    install.add_argument("--reduced-motion", action="store_true",
+                         help="reduce blur and dock animation, and turn off the genie and wobbly windows")
+    install.add_argument("--genie", action=argparse.BooleanOptionalAction, default=None,
+                         help="windows pour into the dock when minimized (on in Full)")
+    install.add_argument("--wobbly", action=argparse.BooleanOptionalAction, default=None,
+                         help="windows wobble while you drag them, GNOME 49-51 (on in Full)")
     install.add_argument("--dock", choices=("auto", "golden-gate"), default="auto",
                          help="use the compatible Tahoe dock or select the original Golden Gate dock")
     install.add_argument("--effect", choices=EFFECTS, default=extras.COMBINED_EFFECT,
