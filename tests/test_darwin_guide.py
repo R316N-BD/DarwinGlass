@@ -8,6 +8,19 @@ spec = importlib.util.spec_from_file_location("darwin_guide", ROOT / "darwin_gui
 guide = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guide)
 
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+import home_guard  # noqa: E402
+
+
+def setUpModule():
+    # Never touch the real installation in your home folder.
+    home_guard.guard(*filter(None, (guide, _sys.modules.get('darwin_updates'), _sys.modules.get('darwin_extras'), _sys.modules.get('darwin_diagnostics'))))
+
+
+def tearDownModule():
+    home_guard.release()
+
 
 class GuideTests(unittest.TestCase):
     def test_steps_run_in_the_documented_order(self):

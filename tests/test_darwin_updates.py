@@ -11,6 +11,19 @@ spec = importlib.util.spec_from_file_location("darwin_updates", ROOT / "darwin_u
 updates = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(updates)
 
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+import home_guard  # noqa: E402
+
+
+def setUpModule():
+    # Never touch the real installation in your home folder.
+    home_guard.guard(updates)
+
+
+def tearDownModule():
+    home_guard.release()
+
 
 def git(*args, cwd):
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
