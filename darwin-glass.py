@@ -1406,6 +1406,10 @@ def main(argv=None):
     setup_parser = actions.add_parser("setup", help="choose a preset or restore your desktop")
     setup_parser.add_argument("--terminal", action="store_true", help="open the text setup menu")
     actions.add_parser("gui", help="open the graphical installer")
+    check_updates = actions.add_parser("check-updates", help="check GitHub for a newer Darwin Glass (never installs)")
+    check_updates.add_argument("--notify", action="store_true", help="show a desktop notification when an update is ready")
+    automatic = actions.add_parser("auto-updates", help="turn the daily update check on or off")
+    automatic.add_argument("state", choices=("on", "off", "status"))
     actions.add_parser("guide", help="open the step-by-step guide for packages, desktop, login screen, splash and restart")
     install.add_argument("--solid", action="store_true",
                          help="use WhiteSur's solid variant for a more opaque dock and panel")
@@ -1436,6 +1440,18 @@ def main(argv=None):
             return 0
         if args.action == "settings":
             return open_settings()
+        if args.action == "check-updates":
+            from darwin_updates import check
+            return check(ROOT, notify=args.notify)
+        if args.action == "auto-updates":
+            from darwin_updates import disable, enable, status
+            if args.state == "on":
+                enable(ROOT, sys.executable)
+            elif args.state == "off":
+                disable()
+            else:
+                status()
+            return 0
         if args.action == "guide":
             from darwin_guide import launch_guide
             from darwin_setup_gui import GuiUnavailable

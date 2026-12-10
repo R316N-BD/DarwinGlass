@@ -32,7 +32,25 @@ Once installed, one command pulls the latest code, removes the current installat
 ./install.sh update
 ```
 
-If the pull fails, nothing is removed. The login screen is not touched by `update`. To change it, remove the old one with `sudo python3 darwin-greeter.py remove` and install it again. Log out and back in afterwards.
+If the pull fails, nothing is removed. The login screen is not touched by `update`.
+
+### Check for updates
+
+Check GitHub for a newer version at any time. The check never changes your files:
+
+```sh
+python3 darwin-glass.py check-updates
+```
+
+Turn on a daily check, and Darwin Glass sends a desktop notification when an update is ready. It still never installs anything on its own:
+
+```sh
+python3 darwin-glass.py auto-updates on
+python3 darwin-glass.py auto-updates status
+python3 darwin-glass.py auto-updates off
+```
+
+The daily check is a user systemd timer named `darwin-glass-update`. `off` removes it. To change it, remove the old one with `sudo python3 darwin-greeter.py remove` and install it again. Log out and back in afterwards.
 
 ## Install on Ubuntu
 
