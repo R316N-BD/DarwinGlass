@@ -165,7 +165,15 @@ def remove(owner=None):
     if not STATE.is_file():
         if owner:
             return
-        raise RuntimeError("No rollback record was found. Inspect the GDM alternatives before changing them.")
+        if not os.path.lexists(DESTINATION):
+            # Nothing was staged by Darwin Glass, so there is nothing to undo.
+            print("No Darwin Glass greeter is installed. Nothing to remove.")
+            return
+        raise RuntimeError(
+            "A Darwin Glass greeter file exists but its rollback record is missing. "
+            "Inspect the GDM alternatives with update-alternatives --display gdm-theme.gresource "
+            "before changing them."
+        )
     previous = json.loads(STATE.read_text(encoding="utf-8"))
     if owner and previous.get("owner") != owner:
         return

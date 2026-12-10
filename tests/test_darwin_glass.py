@@ -773,6 +773,33 @@ class TestCompletePreset(unittest.TestCase):
                       "dconf-cli", "qt6-style-kvantum", "qt5-style-kvantum"),
         ])
 
+    def test_standalone_greeter_remove_is_a_no_op_when_nothing_is_staged(self):
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter = importlib.util.module_from_spec(greeter_spec)
+        greeter_spec.loader.exec_module(greeter)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with mock.patch.multiple(greeter, STATE=root / "previous.json", DESTINATION=root / "gdm-theme.gresource"), \
+                 mock.patch.object(greeter, "run") as run, \
+                 mock.patch("builtins.print") as printed:
+                greeter.remove()
+                run.assert_not_called()
+                printed.assert_called_once_with("No Darwin Glass greeter is installed. Nothing to remove.")
+
+    def test_standalone_greeter_remove_still_refuses_an_orphaned_resource(self):
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter = importlib.util.module_from_spec(greeter_spec)
+        greeter_spec.loader.exec_module(greeter)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            resource = root / "gdm-theme.gresource"
+            resource.write_bytes(b"theme")
+            with mock.patch.multiple(greeter, STATE=root / "previous.json", DESTINATION=resource), \
+                 mock.patch.object(greeter, "run") as run:
+                with self.assertRaisesRegex(RuntimeError, "rollback record is missing"):
+                    greeter.remove()
+                run.assert_not_called()
+
     def test_automatic_greeter_removal_respects_installation_owner(self):
         greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
         greeter = importlib.util.module_from_spec(greeter_spec)
