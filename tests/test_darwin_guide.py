@@ -23,7 +23,7 @@ class GuideTests(unittest.TestCase):
         self.assertEqual(argv[:2], ["bash", "-c"])
         commands = argv[2].split(" && ")
         self.assertEqual(len(commands), 3)
-        self.assertIn("apt-get install --yes plymouth", commands[0])
+        self.assertIn("apt-get install --yes plymouth initramfs-tools", commands[0])
         self.assertIn("darwin-glass.py install --full", commands[1])
         self.assertIn("darwin-splash.py install", commands[2])
         self.assertTrue(commands[2].startswith("sudo "))
@@ -37,7 +37,7 @@ class GuideTests(unittest.TestCase):
     def test_splash_step_reports_missing_plymouth_before_running(self):
         splash = next(step for step in guide.steps() if step.key == "splash")
         with mock.patch.object(guide.shutil, "which", return_value=None):
-            self.assertEqual(guide.missing_for(splash), "plymouth-set-default-theme")
+            self.assertEqual(guide.missing_for(splash), "update-initramfs")
         with mock.patch.object(guide.shutil, "which", return_value="/usr/bin/plymouth-set-default-theme"):
             self.assertIsNone(guide.missing_for(splash))
 
