@@ -7,6 +7,19 @@ spec = importlib.util.spec_from_file_location("darwin_glass_cli", ROOT / "darwin
 cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cli)
 
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+import home_guard  # noqa: E402
+
+
+def setUpModule():
+    # Never touch the real installation in your home folder.
+    home_guard.guard(*filter(None, (cli, _sys.modules.get('darwin_updates'), _sys.modules.get('darwin_extras'), _sys.modules.get('darwin_diagnostics'))))
+
+
+def tearDownModule():
+    home_guard.release()
+
 
 class VendoredPinTests(unittest.TestCase):
     def test_every_vendored_folder_matches_the_pinned_revision_in_code(self):

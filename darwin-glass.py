@@ -1457,6 +1457,13 @@ def apply_pending(journal):
     """Write the desktop changes saved by install. Runs at sign-in, or by hand."""
     if not PENDING.exists():
         AUTOSTART.unlink(missing_ok=True)
+        if journal.exists() and any(record.get("pending") for record in
+                                    json.loads(journal.read_text()).get("keys", {}).values()):
+            # The list of changes is gone but the install still waits for it: say so,
+            # instead of leaving a plain Ubuntu desktop with no explanation.
+            notify("Darwin Glass: desktop not applied",
+                   "The saved desktop changes are missing. Run: bash install.sh update")
+            return 1
         return 0
     pending = json.loads(PENDING.read_text())
     if not journal.exists():

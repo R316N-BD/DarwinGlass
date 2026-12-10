@@ -45,6 +45,19 @@ spec = importlib.util.spec_from_file_location("darwin_glass", INSTALLER)
 cg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cg)
 
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+import home_guard  # noqa: E402
+
+
+def setUpModule():
+    # Never touch the real installation in your home folder.
+    home_guard.guard(*filter(None, (cg, _sys.modules.get('darwin_updates'), _sys.modules.get('darwin_extras'), _sys.modules.get('darwin_diagnostics'))))
+
+
+def tearDownModule():
+    home_guard.release()
+
 
 def gg_settings_node():
     """Find the dict literal passed to GG_SETTINGS in settings()."""
@@ -894,6 +907,20 @@ class TestCrashNotice(unittest.TestCase):
 
 
 class TestUpdateSafety(unittest.TestCase):
+    def test_tests_never_point_at_the_real_installation(self):
+        # Four rollback tests once deleted the real pending-login.json.
+        home = Path.home()
+        for name in ("PENDING", "JOURNAL", "AUTOSTART", "CRASH_AUTOSTART", "INSTALL_OPTIONS"):
+            self.assertNotIn(home / ".local", getattr(cg, name).parents, name)
+
+    def test_missing_change_list_is_reported_at_sign_in(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "installation.json"
+            journal.write_text(json.dumps({"keys": {"/k": {"pending": True}}, "files": []}))
+            with mock.patch.object(cg, "notify") as notify:
+                self.assertEqual(cg.apply_pending(journal), 1)
+            notify.assert_called_once()
+
     def test_staged_extensions_are_pinned_above_published_versions(self):
         # GNOME Shell's own updater once replaced Darwin Glass's Just Perfection (37 -> 38).
         with tempfile.TemporaryDirectory() as directory:
