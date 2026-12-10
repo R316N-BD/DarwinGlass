@@ -6,9 +6,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "lib"))
 import darwin_preferences as prefs  # noqa: E402
 
-spec = importlib.util.spec_from_file_location("darwin_extras", ROOT / "darwin_extras.py")
+spec = importlib.util.spec_from_file_location("darwin_extras", ROOT / "lib" / "darwin_extras.py")
 extras = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(extras)
 

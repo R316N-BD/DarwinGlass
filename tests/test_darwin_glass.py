@@ -38,6 +38,7 @@ GG_SCHEMA_URL = (
 )
 
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "lib"))
 import importlib.util
 from darwin_preferences import GG, GLASS_OPACITY_KEYS, Preferences, WIDGETS, recover
 from darwin_setup_gui import install_arguments, terminal_command

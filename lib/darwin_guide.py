@@ -134,7 +134,7 @@ def missing_for(step):
 def launch_guide(root=None):
     """Kept for callers of the old guide window: opens the Darwin Glass window on the Guide tab."""
     from darwin_setup_gui import launch_setup
-    root = Path(root or Path(__file__).resolve().parent)
+    root = Path(root or Path(__file__).resolve().parents[1])
     return launch_setup(root / "darwin-glass.py", lambda: None, lambda: [], start="guide")
 
 

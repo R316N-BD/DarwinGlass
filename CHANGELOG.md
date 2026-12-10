@@ -18,6 +18,7 @@ All notable changes to Darwin Glass will be documented in this file.
 - GPL-3.0 licence, licence notes for bundled parts, contributing guide and issue templates.
 
 ### Changed
+- Tidier repository: installer modules moved to `lib/`, optional tweaks to `extras/` with their own README, duplicate font files removed, README rewritten around the Darwin Glass window with a project layout section.
 - New default finish, 3D Holographic: the holographic colours with the 3D bevels and pointer tilt. Glass, 3D Tilt and Holographic are still available.
 - One Darwin Glass window with Setup and Guide tabs; the Guide installs the choices from Setup.
 - The desktop applies at your next sign-in, before GNOME Shell starts, instead of while GNOME Shell is running. Ubuntu's dock no longer shows for a moment first.

@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 UBUNTU_PACKAGES = (
     "git", "bash", "tar", "xz-utils", "dconf-cli", "libglib2.0-bin",
     "libglib2.0-dev-bin", "gtk-update-icon-cache", "python3-gi",

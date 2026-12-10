@@ -19,7 +19,10 @@ import time
 from urllib.parse import unquote, urlsplit
 import uuid
 
-import darwin_extras as extras
+# The helper modules live in lib/, so the top of the repository stays readable.
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+
+import darwin_extras as extras  # noqa: E402
 import darwin_system as system
 from darwin_palette import GNOME_ACCENTS, PALETTES, rgb
 
