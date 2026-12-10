@@ -991,6 +991,18 @@ class TestGnome50Compatibility(unittest.TestCase):
         self.assertIn("addChrome(popup, {trackFullscreen: true});", source)
 
 
+class TestSavedOptions(unittest.TestCase):
+    def test_a_new_choice_replaces_the_saved_one(self):
+        saved = ["--full", "--widgets", "both", "--solid", "--edge-glow", "--effect", "tilt",
+                 "--effect", "3d-holographic", "--solid"]
+        self.assertEqual(cg.collapse_options(saved),
+                         ["--full", "--widgets", "both", "--edge-glow", "--effect", "3d-holographic", "--solid"])
+
+    def test_values_that_look_like_flags_stay_with_their_option(self):
+        self.assertEqual(cg.collapse_options(["--font-name", "SF Pro 11", "--full"]),
+                         ["--font-name", "SF Pro 11", "--full"])
+
+
 class TestDisplayAndDisableSafety(unittest.TestCase):
     def test_dock_rebuilds_when_the_display_changes(self):
         # Changing the scale with fractional scaling only emits monitors-changed.
