@@ -18,6 +18,8 @@ All notable changes to Darwin Glass will be documented in this file.
 - GPL-3.0 licence, licence notes for bundled parts, contributing guide and issue templates.
 
 ### Changed
+- New default finish, 3D Holographic: the holographic colours with the 3D bevels and pointer tilt. Glass, 3D Tilt and Holographic are still available.
+- One Darwin Glass window with Setup and Guide tabs; the Guide installs the choices from Setup.
 - The desktop applies at your next sign-in, before GNOME Shell starts, instead of while GNOME Shell is running. Ubuntu's dock no longer shows for a moment first.
 - Extensions Darwin Glass installs are marked so GNOME's automatic extension updates leave them alone; use `./install.sh update` to get new versions.
 - `./install.sh update` keeps the options you chose last time and stops if removing the old installation fails.
@@ -26,6 +28,8 @@ All notable changes to Darwin Glass will be documented in this file.
 - Upstream files are vendored at pinned revisions, so installs need no network for them.
 
 ### Fixed
+- The Mac dock rebuilds at the new size when you change the display scale.
+- Turning Golden Gate's top bar off no longer crashes GNOME Shell when another extension destroyed one of its hidden items.
 - Both docks work on GNOME 50, and a dock that fails no longer crashes GNOME Shell.
 - Today's date sits centred in a round marker in the calendar widget.
 - Remove restores the boot splash, the login screen and Darwin Glass's extension settings.

@@ -74,5 +74,22 @@ class GuideTests(unittest.TestCase):
             guide.chained_argv(())
 
 
+
+class TestOneWindow(unittest.TestCase):
+    def test_desktop_step_installs_the_setup_choices(self):
+        chosen = ["install", "--full", "--palette", "cyber", "--effect", "tilt", "--widgets", "clock"]
+        desktop = next(step for step in guide.steps(python="py", desktop=chosen) if step.key == "desktop")
+        self.assertEqual(desktop.argv, ("py", "darwin-glass.py", *chosen, "--replace-old"))
+
+    def test_desktop_step_without_choices_uses_the_preset(self):
+        desktop = next(step for step in guide.steps(python="py") if step.key == "desktop")
+        self.assertEqual(desktop.argv, ("py", "darwin-glass.py", *guide.DEFAULT_DESKTOP, "--replace-old"))
+
+    def test_setup_and_guide_share_one_window(self):
+        app = (ROOT / "darwin_app.py").read_text()
+        self.assertIn('add_titled(self.setup, "setup", "Setup")', app)
+        self.assertIn('add_titled(self.guide, "guide", "Guide")', app)
+        self.assertIn("guide_page(Gtk, root, self.setup.chosen_arguments)", app)
+
 if __name__ == "__main__":
     unittest.main()

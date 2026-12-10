@@ -242,10 +242,35 @@ def require_closed_firefox(profile):
             raise RuntimeError("Close Firefox before applying or removing its theme.") from error
 
 
+# 3D Holographic is both finishes at once: the holographic colours with the 3D
+# bevels and the pointer tilt.
+COMBINED_EFFECT = "3d-holographic"
+
+
+def effect_parts(effect):
+    """The single finishes an effect is made of."""
+    return ("tilt", "holographic") if effect == COMBINED_EFFECT else (effect,)
+
+
+def effect_classes(effect):
+    """Style classes for a surface, so the CSS of every part applies."""
+    return " ".join(f"darwin-effect-{part}" for part in effect_parts(effect))
+
+
+def tilts(effect):
+    return "tilt" in effect_parts(effect)
+
+
+def dock_finish(effect):
+    """The dockFinish() name in surface-effects.js; it draws one finish at a time."""
+    return "holographic" if effect == COMBINED_EFFECT else effect
+
+
 def effect_stylesheet(appearance, effect, surface):
     if effect == "glass":
         return ""
-    return "\n" + (appearance / f"{effect}-{surface}.css").read_text()
+    return "".join("\n" + (appearance / f"{part}-{surface}.css").read_text()
+                   for part in effect_parts(effect))
 
 
 def prepare_firefox(changes, profile, appearance, effect="glass", palette=None):
@@ -607,6 +632,46 @@ def expand_dock(extension, appearance, replace_once):
         for (const app of favs) {""")
 
 
+PANEL_HIDE = """                this._hiddenPanelExtras.push({actor, box, index});
+"""
+# Another extension can destroy a top bar item while Golden Gate holds it out of the
+# panel. Putting a destroyed actor back crashed GNOME Shell with signal 11 (a crash,
+# not an exception, so the upstream try/catch could not stop it).
+PANEL_HIDE_TRACKED = """                const entry = {actor, box, index, gone: false, destroyId: 0};
+                try {
+                    entry.destroyId = actor.connect('destroy', () => {
+                        entry.gone = true;
+                    });
+                } catch (_e) {}
+                this._hiddenPanelExtras.push(entry);
+"""
+PANEL_RESTORE = """        for (const {actor, box, index} of this._hiddenPanelExtras) {
+            try {
+                box.insert_child_at_index(actor,"""
+PANEL_RESTORE_SAFE = """        for (const entry of this._hiddenPanelExtras) {
+            const {actor, box, index} = entry;
+            // Skip items that were destroyed, or put back by their own extension.
+            if (entry.gone)
+                continue;
+            try {
+                if (entry.destroyId)
+                    actor.disconnect(entry.destroyId);
+            } catch (_e) {}
+            if (actor.get_parent?.()) {
+                actor.show?.();
+                continue;
+            }
+            try {
+                box.insert_child_at_index(actor,"""
+
+
+def stage_safe_panel_restore(extension, replace_once):
+    """Golden Gate gives hidden top bar items back on disable; skip any that were destroyed."""
+    topbar = extension / "modules" / "topbar.js"
+    replace_once(topbar, PANEL_HIDE, PANEL_HIDE_TRACKED)
+    replace_once(topbar, PANEL_RESTORE, PANEL_RESTORE_SAFE)
+
+
 def stage_battery_percentage(extension, replace_once):
     """Show GNOME's battery percentage beside Golden Gate's battery icon.
 
@@ -892,8 +957,8 @@ export default class Dash2DockLiteExt extends Extension {
       const [r, g, b, opacity] = this.background_color;
       const colors = [r, g, b].map(value => Math.round(value * 255));
       const base = border_style.replace(' !important', '');
-      this._backgroundStyle = base + dockFinish('{effect}', colors, opacity);
-      if ('{effect}' === 'holographic')
+      this._backgroundStyle = base + dockFinish('{dock_finish(effect)}', colors, opacity);
+      if ('{dock_finish(effect)}' === 'holographic')
         this._darwinHoverStyle = base + dockFinish('holographic', colors, opacity, true);
     }}""")
     dock_js = extension / "dock.js"
@@ -930,7 +995,7 @@ export default class Dash2DockLiteExt extends Extension {
       const style = focusedStyle ?? dock.extension._backgroundStyle;
       if (dock._background.style !== style)
         dock._background.style = style;""")
-    if effect == "tilt" and not reduced_motion:
+    if tilts(effect) and not reduced_motion:
         replace_once(animator, "import St from 'gi://St';",
                      "import St from 'gi://St';\nimport {tiltDockIcon} from './darwin-surface-effects.js';")
         replace_once(animator, "        let renderer = icon._renderer;",
@@ -1120,19 +1185,19 @@ def stage_surface_effect(extension, root, effect, reduced_motion, replace_once):
     shutil.copy2(root / "integrations/surface-effects.js", dock.with_name("darwin-surface-effects.js"))
     append_surface_styles(extension, root)
     replace_once(topbar, "style_class: 'gg-cc-root darwin-quick-settings',",
-                 f"style_class: 'gg-cc-root darwin-quick-settings darwin-effect-{effect}',")
+                 f"style_class: 'gg-cc-root darwin-quick-settings {effect_classes(effect)}',")
     replace_once(dock, "style_class: 'gg-dock',",
-                 f"style_class: 'gg-dock darwin-effect-{effect}',")
+                 f"style_class: 'gg-dock {effect_classes(effect)}',")
     replace_once(dock, "import {GGMinimizeEffects} from '../lib/minimizeEffects.js';",
                  """import {GGMinimizeEffects} from '../lib/minimizeEffects.js';
 import {dockFinish} from './darwin-surface-effects.js';""")
     replace_once(dock, """                `padding: ${paddingY}px ${paddingX}px;`
             );
             return;""", f"""                `padding: ${{paddingY}}px ${{paddingX}}px;` +
-                dockFinish('{effect}', [r, g, b], a, this._glassHover && St.Settings.get().enable_animations)
+                dockFinish('{dock_finish(effect)}', [r, g, b], a, this._glassHover && St.Settings.get().enable_animations)
             );
             return;""")
-    if effect == "tilt" and not reduced_motion:
+    if tilts(effect) and not reduced_motion:
         replace_once(topbar, "import {mountSlider} from './darwin-quick-settings.js';",
                      """import {mountSlider} from './darwin-quick-settings.js';
 import {attachTilt} from './darwin-surface-effects.js';""")

@@ -224,7 +224,7 @@ class TestVisualCompleteness(unittest.TestCase):
         with mock.patch.object(cg, "apply") as apply:
             self.assertEqual(cg.main(["install", "--full", "--dry-run"]), 0)
         args = apply.call_args.args[0]
-        self.assertEqual(args.effect, "glass")
+        self.assertEqual(args.effect, "3d-holographic")
         self.assertEqual(args.palette, "iphone")
         self.assertEqual(args.accent, "iphone")
         for field in ("spotlight", "widgets", "expanded", "rounded_corners",
@@ -307,6 +307,8 @@ class TestVisualCompleteness(unittest.TestCase):
     def test_gui_edge_glow_switch_maps_to_cli_flag(self):
         base = dict(spotlight=True, keep_wallpaper=False, reduced_motion=False,
                     flatpak=True, qt=True, greeter=True)
+        self.assertNotIn("--solid", install_arguments("desktop", "dark", "cyber", "glass", "none", **base))
+        self.assertIn("--solid", install_arguments("desktop", "dark", "cyber", "glass", "none", solid=True, **base))
         self.assertNotIn("--edge-glow", install_arguments("desktop", "dark", "cyber", "glass", "none", **base))
         self.assertIn("--edge-glow", install_arguments("desktop", "dark", "cyber", "glass", "none",
                                                        edge_glow=True, **base))
@@ -759,6 +761,7 @@ class TestPatchedExtensionCode(unittest.TestCase):
         shutil.copytree(ROOT / "vendor/golden-gate/core/extension", golden)
         cg.integrate_panel(golden)
         ex.stage_battery_percentage(golden, cg.replace_once)
+        ex.stage_safe_panel_restore(golden, cg.replace_once)
         ex.stage_surface_effect(golden, ROOT, "glass", False, cg.replace_once)
         ex.stage_golden_dock_interactions(golden, ROOT, cg.replace_once)
         ex.stage_panel_palette(golden, palette, cg.replace_once)
@@ -987,6 +990,31 @@ class TestGnome50Compatibility(unittest.TestCase):
         self.assertIn("addChrome(popup, {trackFullscreen: true});", source)
 
 
+class TestDisplayAndDisableSafety(unittest.TestCase):
+    def test_dock_rebuilds_when_the_display_changes(self):
+        # Changing the scale with fractional scaling only emits monitors-changed.
+        with tempfile.TemporaryDirectory() as directory:
+            dock = Path(directory) / "dock"
+            shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
+            with mock.patch.object(cg, "run"):
+                cg.configure_tahoe_dock(dock, "glass", False)
+            text = (dock / "extension.js").read_text()
+        self.assertIn(cg.TAHOE_MONITORS_REBUILD, text)
+        self.assertIn("this.recreateAllDocks();\n        this.animate({ refresh: true });", text)
+
+    def test_top_bar_skips_destroyed_items_when_turned_off(self):
+        # Re-adding a destroyed item crashed GNOME Shell with signal 11.
+        with tempfile.TemporaryDirectory() as directory:
+            golden = Path(directory) / "gg"
+            shutil.copytree(ROOT / "vendor/golden-gate/core/extension", golden)
+            cg.extras.stage_safe_panel_restore(golden, cg.replace_once)
+            text = (golden / "modules/topbar.js").read_text()
+        self.assertIn("actor.connect('destroy'", text)
+        self.assertIn("if (entry.gone)\n                continue;", text)
+        install = inspect.getsource(cg.apply_desktop)
+        self.assertIn("extras.stage_safe_panel_restore(staging / GG, replace_once)", install)
+
+
 class TestCompletePreset(unittest.TestCase):
     def test_wallpaper_assets_match_the_greeter_for_each_palette(self):
         greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
@@ -1030,6 +1058,24 @@ class TestCompletePreset(unittest.TestCase):
             with self.subTest(effect=effect):
                 stylesheet = cg.extras.gtk_style(appearance, "ocean", "traffic", effect)
                 self.assertEqual(stylesheet, base + b"\n" + (appearance / f"{effect}-gtk4.css").read_bytes())
+
+    def test_3d_holographic_combines_both_finishes(self):
+        appearance = ROOT / "appearance"
+        base = cg.extras.gtk_style(appearance, "ocean", "traffic")
+        combined = cg.extras.gtk_style(appearance, "ocean", "traffic", "3d-holographic")
+        self.assertEqual(combined, base + b"\n" + (appearance / "tilt-gtk4.css").read_bytes()
+                         + b"\n" + (appearance / "holographic-gtk4.css").read_bytes())
+        self.assertEqual(cg.extras.effect_classes("3d-holographic"),
+                         "darwin-effect-tilt darwin-effect-holographic")
+        self.assertTrue(cg.extras.tilts("3d-holographic"))
+        self.assertEqual(cg.extras.dock_finish("3d-holographic"), "holographic")
+        with tempfile.TemporaryDirectory() as directory:
+            dock = Path(directory) / "dock"
+            shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
+            with mock.patch.object(cg, "run"):
+                cg.configure_tahoe_dock(dock, "3d-holographic", False)
+            self.assertIn("tiltDockIcon(renderer", (dock / "animator.js").read_text())
+            self.assertIn("dockFinish('holographic'", (dock / "extension.js").read_text())
 
     def test_firefox_effect_preserves_profile_styles(self):
         with tempfile.TemporaryDirectory() as directory:
