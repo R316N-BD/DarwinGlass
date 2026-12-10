@@ -840,6 +840,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             print(f"  {target}")
         if args.fonts:
             print(f"  {DATA}/fonts/ (Inter + JetBrains Mono, user-space)")
+        if font_target:
+            print(f"  {font_target}/ (your fonts, for this user account)")
         values = settings(args, theme, icon, wallpaper, tahoe_dock)
         if args.expanded:
             print("\nExpanded modules configure GTK4, Firefox, the lock screen, icon overrides, blur and widgets during staging.")
@@ -849,6 +851,10 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             values[DESKTOP + "interface/cursor-theme"] = extras.CURSOR_THEME
         if args.fonts:
             values.update(extras.FONT_SETTINGS)
+        if font_target:
+            values[DESKTOP + "interface/font-name"] = args.font_name
+            values[DESKTOP + "interface/document-font-name"] = args.font_name
+            values[DESKTOP + "wm/preferences/titlebar-font"] = args.font_name
         lists = extension_lists(args, additions, reuse)
         if args.expanded or args.app_grid:
             grid, folders = extras.app_grid_settings(run, DATA, with_folders=args.app_grid)
