@@ -22,6 +22,10 @@ BLUR = "blur-my-shell@aunetx"
 GLASS_WIDGETS = "liquidglass-widgets@local"
 ORBIT = "global-menu@unmade.space"
 ROUNDED = "rounded-windows@marcosgt.github.io"
+# The genie when you minimize a window (bundled with MacOS-26-Gnome).
+MAGIC_LAMP = "compiz-alike-magic-lamp-effect@hermes83.github.com"
+# Windows that wobble while you drag them (vendor/wobbly).
+WOBBLY = "compiz-windows-effect@hermes83.github.com"
 USER_THEME = "user-theme@gnome-shell-extensions.gcampax.github.com"
 CURSOR_THEME = "MacTahoe-dark-cursors"
 FLATPAK_THEME_DIR = "darwin-glass-theme"

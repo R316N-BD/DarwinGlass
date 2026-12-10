@@ -27,8 +27,14 @@ class GuiUnavailable(RuntimeError):
 
 def install_arguments(mode, appearance, palette, effect, widgets, *,
                       spotlight, keep_wallpaper, reduced_motion, flatpak, qt, greeter,
-                      replace_old=False, dock="auto", edge_glow=False, solid=False):
+                      replace_old=False, dock="auto", edge_glow=False, solid=False,
+                      genie=True, wobbly=True):
     args = ["install", "--full", "--palette", palette, "--effect", effect, "--widgets", widgets]
+    # Full turns both on, so only a switch turned off needs saying.
+    if not genie:
+        args.append("--no-genie")
+    if not wobbly:
+        args.append("--no-wobbly")
     if solid:
         args.append("--solid")
     if edge_glow:
@@ -141,6 +147,8 @@ def setup_page(Gtk, script, state, has_old_files, close_window):
             self.solid = self._switch("Solid glass (easier to read)", True)
             self.spotlight = self._switch("Spotlight", True)
             self.edge_glow = self._switch("Screen-edge glow when Overview opens", True)
+            self.genie = self._switch("Genie effect when minimizing", True)
+            self.wobbly = self._switch("Wobbly windows while dragging", True)
             self.keep = self._switch("Keep my wallpaper", False)
             self.motion = self._switch("Reduced motion", False)
             self.flatpak = self._switch("Theme Flatpak apps", True)
@@ -217,6 +225,8 @@ def setup_page(Gtk, script, state, has_old_files, close_window):
                 dock=("auto", "golden-gate")[self.dock.get_selected()],
                 edge_glow=self.edge_glow.get_active(),
                 solid=self.solid.get_active(),
+                genie=self.genie.get_active(),
+                wobbly=self.wobbly.get_active(),
             )
 
         def _install(self, _button):
