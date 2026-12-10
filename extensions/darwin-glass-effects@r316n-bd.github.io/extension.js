@@ -46,7 +46,10 @@ export default class DarwinGlassEffects extends Extension {
         this._glow = new St.DrawingArea({reactive: false, opacity: 0});
         this._glow.set_size(monitor.width, monitor.height);
         this._glow.connect('repaint', area => this._paintGlow(area));
-        Main.layoutManager.addTopChrome(this._glow, {affectsInputRegion: false, trackFullscreen: false});
+        // Only parameters the Shell accepts for addTopChrome. affectsInputRegion
+        // was removed: it is rejected on current Shell versions ("Unrecognized
+        // parameter"), and the glow is already non-reactive, so it never takes clicks.
+        Main.layoutManager.addTopChrome(this._glow, {trackFullscreen: false});
         this._glow.set_position(monitor.x, monitor.y);
 
         this._overviewId = Main.overview.connect('showing', () => this.playGlow());
