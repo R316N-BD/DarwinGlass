@@ -51,7 +51,7 @@ Open the step-by-step guide as your regular user:
 python3 darwin-glass.py guide
 ```
 
-The guide walks through each step in order and explains why it matters: system packages (including Plymouth for the boot splash), the desktop, the optional login screen, the boot splash, and a restart. Each step runs in a visible terminal so sudo prompts and progress are never hidden. **Run everything** does the packages, desktop, and splash steps in one terminal and stops at the first failure. The login screen and restart stay separate because they are optional or change the whole computer.
+The guide walks through each step in order and explains why it matters: system packages (including Plymouth for the boot splash), the desktop, the optional login screen, the boot splash, and a restart. Each step runs in a visible terminal so sudo prompts and progress are never hidden. **Run everything** runs every step in one terminal. It asks for your password once, then reuses that approval for each step. Required steps stop the chain at the first failure. The login screen is optional: if it can't be applied, it is skipped and the rest still runs. Restart stays a separate button.
 
 If you prefer the chooser with all the options, open it instead:
 
