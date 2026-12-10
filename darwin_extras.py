@@ -528,12 +528,22 @@ def desktop_settings(run, data):
     return values
 
 
-def widget_settings(schema):
+def widget_settings(schema, weather_place=None):
     path = SHELL + "extensions/liquidglass-widgets/"
     keys = ElementTree.parse(schema).getroot().findall(".//key")
     enabled = {"timer-enabled", "music-enabled"}
-    return {path + key.attrib["name"]: key.attrib["name"] in enabled
-            for key in keys if key.attrib["name"].endswith("-enabled") and key.attrib["type"] == "b"}
+    values = {path + key.attrib["name"]: key.attrib["name"] in enabled
+              for key in keys if key.attrib["name"].endswith("-enabled") and key.attrib["type"] == "b"}
+    if weather_place:
+        # Weather is opt-in: it sends the place name to Open-Meteo. Latitude and
+        # longitude both 0 tells the widget to look the place name up.
+        values.update({
+            path + "weather-enabled": True,
+            path + "weather-location": weather_place,
+            path + "weather-latitude": 0.0,
+            path + "weather-longitude": 0.0,
+        })
+    return values
 
 
 def rounded_settings():
