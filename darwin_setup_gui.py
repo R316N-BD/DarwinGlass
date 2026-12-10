@@ -40,9 +40,14 @@ def install_arguments(mode, appearance, palette, effect, widgets, *,
 
 
 def terminal_command(script, args):
+    return terminal_argv([sys.executable, str(script), *args])
+
+
+def terminal_argv(argv):
+    """Open any command in a terminal so sudo prompts and progress are visible."""
     # Keep the output available for inspection after the command finishes.
     interactive = '"$@"; result=$?; printf "\\nPress Enter to close this terminal. "; read -r; exit "$result"'
-    command = ["bash", "-c", interactive, "darwin-glass", sys.executable, str(script), *args]
+    command = ["bash", "-c", interactive, "darwin-glass", *argv]
     for name, options in (
         ("ptyxis", ("--new-window", "--")),
         ("gnome-terminal", ("--",)),
