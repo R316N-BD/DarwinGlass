@@ -75,10 +75,23 @@ class DeferredApplyTests(unittest.TestCase):
         self.assertFalse(cli.AUTOSTART.exists())
         self.write_key.assert_not_called()
 
-    def test_sign_in_entry_runs_apply_pending_with_this_python(self):
+    def test_sign_in_entry_runs_the_launcher_which_applies_pending(self):
         entry = cli.autostart_entry()
-        self.assertIn(f'Exec="{sys.executable}"', entry)
-        self.assertIn("apply-pending", entry)
+        self.assertIn(f'Exec="{cli.LAUNCHER}"', entry)
+        launcher = cli.launcher_text()
+        self.assertIn("apply-pending", launcher)
+        self.assertIn(sys.executable, launcher)
+        self.assertIn("notify-send", launcher)  # a moved repo says so instead of failing silently
+
+    def test_remove_puts_back_darwin_extension_settings_even_after_they_changed(self):
+        self.journal.write_text(json.dumps({"keys": {
+            cli.TAHOE_DOCK_SETTINGS + "border-radius": {"before": "5.0", "applied": "5.0"}},
+            "files": [], "paths": []}))
+        state = json.loads(self.journal.read_text())
+        with mock.patch.object(cli, "repair_wallpapers", return_value=False), \
+             mock.patch.object(cli, "read_key", return_value="2.3"):
+            cli.rollback(state, journal=self.journal)
+        self.write_key.assert_called_once_with(cli.TAHOE_DOCK_SETTINGS + "border-radius", "5.0")
 
     def test_rollback_does_not_touch_keys_that_never_applied(self):
         state = {"keys": {"/org/key": {"before": "'old'", "applied": None, "pending": True}},
