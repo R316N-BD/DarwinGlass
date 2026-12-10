@@ -12,7 +12,7 @@ spec.loader.exec_module(guide)
 class GuideTests(unittest.TestCase):
     def test_steps_run_in_the_documented_order(self):
         self.assertEqual([step.key for step in guide.steps()],
-                         ["check", "packages", "desktop", "greeter", "splash", "restart"])
+                         ["update", "check", "packages", "desktop", "greeter", "splash", "restart"])
 
     def test_every_step_explains_why(self):
         for step in guide.steps():
@@ -23,7 +23,7 @@ class GuideTests(unittest.TestCase):
         self.assertTrue(script.startswith("sudo -v || exit 1;"))
         self.assertIn("sudo -n true; sleep 50", script)  # keeps the approval alive
         self.assertIn("trap 'kill $keeper", script)      # and stops it when done
-        order = ["sudo apt-get update", "darwin-glass.py status", "apt-get install --yes",
+        order = ["sudo apt-get update", "git pull --ff-only", "darwin-glass.py status", "apt-get install --yes",
                  "darwin-glass.py install --full", "sync-greeter", "darwin-splash.py install"]
         positions = [script.index(part) for part in order]
         self.assertEqual(positions, sorted(positions))

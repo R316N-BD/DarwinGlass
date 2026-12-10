@@ -40,6 +40,11 @@ def steps(python=None):
     python = python or sys.executable
     installer = (python, "darwin-glass.py")
     return (
+        Step("update", "Get the latest Darwin Glass",
+             "Downloads the newest version from GitHub before anything is installed, so the steps "
+             "below use current code. If you have local edits, the download is skipped and the "
+             "steps continue with what you have.",
+             ("git", "pull", "--ff-only"), optional=True, in_chain=True),
         Step("check", "Check this computer",
              "Shows what Darwin Glass already has installed, so you know where you are before "
              "changing anything.",
