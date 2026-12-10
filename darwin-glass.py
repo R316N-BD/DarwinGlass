@@ -665,6 +665,28 @@ def recoverable_paths():
     return [path for path in dict.fromkeys([*known, *marked]) if os.path.lexists(path)]
 
 
+def occupied_error(target, replace_old):
+    """Explain a folder that blocks the install, naming it and giving the command to move it aside."""
+    name = target.name
+    try:
+        name = json.loads((target / "metadata.json").read_text()).get("name") or name
+    except (OSError, ValueError, AttributeError):
+        pass
+    leftovers = HOME / "darwin-glass-leftovers"
+    move = f"mkdir -p {shlex.quote(str(leftovers))} && mv {shlex.quote(str(target))} {shlex.quote(str(leftovers))}/"
+    if replace_old:
+        # --replace-old already moved every folder an earlier Darwin Glass install left behind.
+        cause = (f"{name} is already installed at {target}, and Darwin Glass did not install it. "
+                 "Darwin Glass needs to put its own copy there.")
+    else:
+        cause = (f"Something is already installed at {target}. If an earlier Darwin Glass install "
+                 "left it, run the install again with --replace-old.")
+    return RuntimeError(
+        f"{cause}\nTo move it aside and keep it, run:\n  {move}\n"
+        f"Then install again. After you remove Darwin Glass, you can move it back from {leftovers}."
+    )
+
+
 @contextmanager
 def back_up_old_files(paths, dry_run):
     if dry_run:
@@ -851,12 +873,10 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             print(f"Moved the old {target.name} to {backup}")
             continue
         if os.path.lexists(target) and not (args.dry_run and target in old_files):
-            suggestion = ("Preserve or move this folder before continuing." if args.replace_old else
-                          "Use --replace-old for leftover Darwin Glass files.")
-            raise RuntimeError(f"An existing installation occupies {target}. {suggestion}")
+            raise occupied_error(target, args.replace_old)
 
     if font_target and os.path.lexists(font_target):
-        raise RuntimeError(f"An existing installation occupies {font_target}. Preserve or move it before proceeding.")
+        raise occupied_error(font_target, args.replace_old)
 
     if args.dry_run:
         print("Darwin Glass dry run — no changes will be made.\n")

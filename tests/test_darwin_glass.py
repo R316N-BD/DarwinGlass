@@ -126,6 +126,21 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(cg.variant("x"), '"x"')
         self.assertEqual(cg.strings("@as []"), [])
 
+    def test_occupied_error_names_the_folder_and_gives_the_move_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            target = home / "ext" / "just-perfection-desktop@just-perfection"
+            target.mkdir(parents=True)
+            (target / "metadata.json").write_text('{"name": "Just Perfection"}')
+            with mock.patch.object(cg, "HOME", home):
+                message = str(cg.occupied_error(target, replace_old=True))
+                self.assertIn("Just Perfection is already installed", message)
+                self.assertIn("Darwin Glass did not install it", message)
+                self.assertIn(f"mv {target} {home / 'darwin-glass-leftovers'}/", message)
+                plain = str(cg.occupied_error(home / "ext", replace_old=False))
+                self.assertIn("--replace-old", plain)
+                self.assertIn("Something is already installed", plain)
+
     def test_state_dir_is_user_scoped(self):
         self.assertNotEqual(str(cg.STATE), "/")
         self.assertIn(".local/state", str(cg.STATE))
