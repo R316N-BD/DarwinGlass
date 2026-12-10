@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from darwin_setup_gui import APP_ID, CREDIT, GuiUnavailable, apply_app_icon, terminal_argv
+from darwin_setup_gui import CREDIT, GuiUnavailable, terminal_argv
 
 
 @dataclass(frozen=True)
@@ -35,10 +35,20 @@ PACKAGES = (
 )
 
 
-def steps(python=None):
-    """The guide, in order. Commands run from the Darwin Glass folder."""
+DEFAULT_DESKTOP = ("install", "--full", "--widgets", "both", "--solid", "--edge-glow")
+
+
+def steps(python=None, desktop=None):
+    """The guide, in order. Commands run from the Darwin Glass folder.
+
+    desktop is the install command chosen on the Setup tab; without one the guide uses
+    the preset above.
+    """
     python = python or sys.executable
     installer = (python, "darwin-glass.py")
+    desktop = tuple(desktop or DEFAULT_DESKTOP)
+    if "--replace-old" not in desktop:
+        desktop += ("--replace-old",)
     return (
         Step("update", "Get the latest Darwin Glass",
              "Downloads the newest version from GitHub before anything is installed, so the steps "
@@ -54,10 +64,9 @@ def steps(python=None):
              "build tools. Nothing here changes your look yet.",
              ("sudo", "apt-get", "install", "--yes", *PACKAGES), in_chain=True),
         Step("desktop", "Install the Darwin Glass desktop",
-             "Applies the desktop theme, the menu bar, the widgets, the dock and the glow. "
-             "Weather is off by default because it needs your city. Use Advanced setup to turn it on.",
-             (*installer, "install", "--full", "--widgets", "both", "--solid", "--edge-glow",
-              "--replace-old"),
+             "Applies the desktop theme, the menu bar, the widgets, the dock and the glow, with "
+             "the choices from the Setup tab. Weather is off by default because it needs your city.",
+             (*installer, *desktop),
              in_chain=True),
         Step("greeter", "Refresh the login screen (optional)",
              "Applies your current palette to the Ubuntu sign-in screen. Run it again after changing "
@@ -70,7 +79,7 @@ def steps(python=None):
              in_chain=True),
         Step("restart", "Restart to see it",
              "The boot splash and the sign-in screen appear on the next restart. The desktop "
-             "desktop changes apply the first time you sign in after the restart.",
+             "changes apply the first time you sign in after the restart.",
              None),
     )
 
@@ -123,21 +132,18 @@ def missing_for(step):
 
 
 def launch_guide(root=None):
+    """Kept for callers of the old guide window: opens the Darwin Glass window on the Guide tab."""
+    from darwin_setup_gui import launch_setup
     root = Path(root or Path(__file__).resolve().parent)
-    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
-        raise GuiUnavailable("Open the guide from your GNOME desktop to use it.")
-    os.environ.setdefault("GSK_RENDERER", "cairo")
-    try:
-        import gi
+    return launch_setup(root / "darwin-glass.py", lambda: None, lambda: [], start="guide")
 
-        gi.require_version("Gtk", "4.0")
-        from gi.repository import Gtk
-    except (ImportError, ValueError) as error:
-        raise GuiUnavailable("The guide requires python3-gi and gir1.2-gtk-4.0.") from error
-    if not Gtk.init_check():
-        raise GuiUnavailable("The guide could not open a display.")
 
-    all_steps = steps()
+def guide_page(Gtk, root, chosen_desktop):
+    """The Guide tab. chosen_desktop() returns the Setup tab's install command, or None."""
+    root = Path(root)
+
+    def all_steps():
+        return steps(desktop=chosen_desktop())
 
     def open_in_terminal(argv):
         try:
@@ -146,21 +152,14 @@ def launch_guide(root=None):
             return str(error)
         return None
 
-    class GuideWindow(Gtk.ApplicationWindow):
-        def __init__(self, application):
-            super().__init__(application=application, title="Darwin Glass Guide",
-                             default_width=560, default_height=520)
-            header = Gtk.HeaderBar()
-            self.set_titlebar(header)
-            icon = apply_app_icon(self, Gtk)
-            icon.set_pixel_size(20)
-            header.pack_start(icon)
+    class GuidePage(Gtk.ScrolledWindow):
+        def __init__(self):
+            super().__init__(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
             self.index = 0
             self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
                                margin_top=24, margin_bottom=24, margin_start=24, margin_end=24)
             self.set_child(self.box)
-            self._show()
-
+            self.show_step()
         def _clear(self):
             child = self.box.get_first_child()
             while child is not None:
@@ -174,13 +173,18 @@ def launch_guide(root=None):
             self.box.append(label)
             return label
 
-        def _show(self):
+        def show_step(self):
+            """Build the current step again, so the desktop step shows the latest Setup choices."""
             self._clear()
-            step = all_steps[self.index]
-            total = len(all_steps)
+            current = all_steps()
+            step = current[self.index]
+            total = len(current)
             self._label(f"Step {self.index + 1} of {total}", css="dim-label")
             self._label(step.title, css="title-2")
             self._label(step.why)
+            if step.key == "desktop":
+                command = self._label("Runs: " + " ".join(step.argv[1:]), css="dim-label")
+                command.set_selectable(True)
             if step.optional:
                 self._label("Optional. You can skip this.", css="dim-label")
             self.status = self._label("", css="dim-label")
@@ -206,7 +210,7 @@ def launch_guide(root=None):
                 label = "Skip" if step.optional else "Next"
                 buttons.append(self._button(label, self._next))
             else:
-                buttons.append(self._button("Close", lambda *_: self.close(), suggested=True))
+                buttons.append(self._button("Back to step 1", self._first))
             # Maintenance lives here too, so you never need a terminal command for it.
             upkeep = Gtk.Box(spacing=8, halign=Gtk.Align.START)
             self.box.append(upkeep)
@@ -231,9 +235,10 @@ def launch_guide(root=None):
 
         def _run_everything(self, *_):
             # Everything runs in one terminal, so the guide goes straight to the restart step.
-            error = open_in_terminal(chained_argv(all_steps))
-            self.index = len(all_steps) - 1
-            self._show()
+            current = all_steps()
+            error = open_in_terminal(chained_argv(current))
+            self.index = len(current) - 1
+            self.show_step()
             self.status.set_text(error or "Running in a terminal. Restart when it finishes.")
 
         def _update(self, *_):
@@ -247,18 +252,15 @@ def launch_guide(root=None):
             self._run([python_for_guide(), "darwin-glass.py", "remove"])
 
         def _next(self, *_):
-            self.index = min(self.index + 1, len(all_steps) - 1)
-            self._show()
+            self.index = min(self.index + 1, len(all_steps()) - 1)
+            self.show_step()
 
         def _back(self, *_):
             self.index = max(self.index - 1, 0)
-            self._show()
+            self.show_step()
 
-    app = Gtk.Application(application_id="io.github.r316n_bd.DarwinGlass.Guide")
+        def _first(self, *_):
+            self.index = 0
+            self.show_step()
 
-    def activate(application):
-        window = application.get_active_window() or GuideWindow(application)
-        window.present()
-
-    app.connect("activate", activate)
-    return app.run([])
+    return GuidePage()

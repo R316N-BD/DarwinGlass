@@ -147,13 +147,14 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 
 ### Surface effects
 
+- **3D Holographic** (the default) combines the two finishes below: holographic violet, amber, and teal reflections with 3D bevels, and dock icons and Quick Settings tiles that tilt toward the pointer.
 - **Glass** keeps the flat glass surfaces and adds a soft violet, amber, and teal rim to the dock, Quick Settings, and Spotlight. The dock’s glow fades with its opacity.
 - **3D Tilt** adds bevels and deeper shadows. Quick Settings tile contents and dock icons tilt toward the pointer on supported GNOME sessions. `--reduced-motion` and GNOME’s animation setting keep those surfaces still.
 - **Holographic** adds violet, amber, and teal reflections to Quick Settings, the dock, and Spotlight. Quick Settings buttons and Spotlight grid results shift color on hover or keyboard focus.
 
 Clock and calendar cards get matching static finishes when installed. Expanded and Full carry the finish into GTK4 header bars and the styled Firefox toolbar. To switch effects after installing, restore the current preset and rerun setup or use `python3 darwin-glass.py install --full --effect holographic`.
 
-The default **Tahoe** dock supports all three finishes while retaining Dash2Dock Lite’s magnification and launch effects. Glass adds a colored rim and soft glow. 3D Tilt adds beveled shading plus pointer-driven icon tilt. Holographic shifts its colors as you move between icons. Reduced motion and GNOME’s animation setting keep the pointer-driven finishes still.
+The default **Tahoe** dock supports every finish while retaining Dash2Dock Lite’s magnification and launch effects. Glass adds a colored rim and soft glow. 3D Tilt adds beveled shading plus pointer-driven icon tilt. Holographic shifts its colors as you move between icons. Reduced motion and GNOME’s animation setting keep the pointer-driven finishes still.
 
 To switch palettes on an existing installation, restore the current preset and rerun setup. For the Cyber palette, use `python3 darwin-glass.py install --full --palette cyber`.
 

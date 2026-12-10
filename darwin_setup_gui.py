@@ -27,8 +27,10 @@ class GuiUnavailable(RuntimeError):
 
 def install_arguments(mode, appearance, palette, effect, widgets, *,
                       spotlight, keep_wallpaper, reduced_motion, flatpak, qt, greeter,
-                      replace_old=False, dock="auto", edge_glow=False):
+                      replace_old=False, dock="auto", edge_glow=False, solid=False):
     args = ["install", "--full", "--palette", palette, "--effect", effect, "--widgets", widgets]
+    if solid:
+        args.append("--solid")
     if edge_glow:
         args.append("--edge-glow")
     if mode == "desktop":
@@ -75,10 +77,11 @@ def terminal_argv(argv):
     raise RuntimeError("Install a terminal such as GNOME Terminal or run setup --terminal.")
 
 
-def launch_setup(script, read_state, has_old_files):
+def load_gtk():
+    """Import GTK 4 for the Darwin Glass window, or explain what is missing."""
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
-        raise GuiUnavailable("Open the installer from your GNOME desktop to use the graphical setup.")
-    # The setup form needs no accelerated graphics.
+        raise GuiUnavailable("Open Darwin Glass from your GNOME desktop to use the window.")
+    # The window needs no accelerated graphics.
     os.environ.setdefault("GSK_RENDERER", "cairo")
     try:
         import gi
@@ -87,27 +90,28 @@ def launch_setup(script, read_state, has_old_files):
         gi.require_version("Gdk", "4.0")
         from gi.repository import Gdk, Gtk
     except (ImportError, ValueError) as error:
-        raise GuiUnavailable("Graphical setup requires python3-gi and gir1.2-gtk-4.0.") from error
+        raise GuiUnavailable("The Darwin Glass window requires python3-gi and gir1.2-gtk-4.0.") from error
     if not Gtk.init_check() or Gdk.Display.get_default() is None:
-        raise GuiUnavailable("The graphical setup could not open a display.")
+        raise GuiUnavailable("The Darwin Glass window could not open a display.")
+    return Gtk
 
-    state = read_state()
 
-    class SetupWindow(Gtk.ApplicationWindow):
-        def __init__(self, application):
-            super().__init__(application=application, title="Darwin Glass Setup",
-                             default_width=540, default_height=560)
-            header = Gtk.HeaderBar()
-            header.set_title_widget(Gtk.Label(label="Darwin Glass Setup"))
-            icon = apply_app_icon(self, Gtk)
-            icon.set_pixel_size(20)
-            header.pack_start(icon)
-            self.set_titlebar(header)
-            scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-            self.set_child(scroll)
+def launch_setup(script, read_state, has_old_files, start="setup"):
+    """One window with two tabs: Setup (choose your desktop) and Guide (step by step)."""
+    from darwin_app import launch
+    return launch(Path(script), read_state, has_old_files, start=start)
+
+
+def setup_page(Gtk, script, state, has_old_files, close_window):
+    """The Setup tab. chosen_arguments() gives the install command for the choices, or None."""
+
+    class SetupPage(Gtk.ScrolledWindow):
+        def __init__(self):
+            super().__init__(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+            self.form = None
             self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
                                    margin_top=24, margin_bottom=24, margin_start=24, margin_end=24)
-            scroll.set_child(self.content)
+            self.set_child(self.content)
             self.status = Gtk.Label(xalign=0, wrap=True)
             if state:
                 self._installed()
@@ -131,11 +135,12 @@ def launch_setup(script, read_state, has_old_files):
             self.mode = self._dropdown("Install type", ("Desktop only", "Full install"))
             self.appearance = self._dropdown("Appearance", ("Dark", "Light"))
             self.palette = self._dropdown("Colors", ("iPhone-inspired", "Ubuntu", "Cyber"))
-            self.effect = self._dropdown("Surface effect", ("Glass", "3D Tilt", "Holographic"))
+            self.effect = self._dropdown("Surface effect", ("3D Holographic", "Glass", "3D Tilt", "Holographic"))
             self.dock = self._dropdown("Dock", ("Tahoe (automatic)", "Golden Gate"))
             self.widgets = self._dropdown("Desktop widgets", ("Clock and calendar", "Clock", "Calendar", "None"))
+            self.solid = self._switch("Solid glass (easier to read)", True)
             self.spotlight = self._switch("Spotlight", True)
-            self.edge_glow = self._switch("Screen-edge glow when Overview opens", False)
+            self.edge_glow = self._switch("Screen-edge glow when Overview opens", True)
             self.keep = self._switch("Keep my wallpaper", False)
             self.motion = self._switch("Reduced motion", False)
             self.flatpak = self._switch("Theme Flatpak apps", True)
@@ -147,7 +152,8 @@ def launch_setup(script, read_state, has_old_files):
             if has_old_files():
                 self.replace_old = self._switch("Back up and replace old Darwin Glass files", True)
             self._button("Install", self._install, suggested=True)
-            self.status.set_text("The installer opens a terminal for progress and sudo prompts.")
+            self.status.set_text("The installer opens a terminal for progress and sudo prompts. "
+                                 "The Guide tab installs these same choices, plus the boot splash.")
 
         def _sync_install_mode(self, *_):
             self.greeter.set_sensitive(self.mode.get_selected() == 1)
@@ -159,9 +165,9 @@ def launch_setup(script, read_state, has_old_files):
                 self._button("Sync Ubuntu sign-in screen", lambda *_: self._run_terminal(["sync-greeter"]))
                 self._button("Check for updates", lambda *_: self._run_terminal(["check-updates"]))
                 self.content.append(Gtk.Label(
-                    label="Install update removes and reinstalls Darwin Glass from your copy on GitHub, "
-                          "using the options from your last install. Your Ubuntu login screen is not "
-                          "changed by an update.", xalign=0, wrap=True))
+                    label="Install update gets the latest Darwin Glass from GitHub and reinstalls it "
+                          "with the options from your last install, including the login screen and "
+                          "boot splash.", xalign=0, wrap=True))
                 self._button("Install update", self._install_update)
             else:
                 self._heading("Restore the previous desktop")
@@ -195,12 +201,14 @@ def launch_setup(script, read_state, has_old_files):
             button.connect("clicked", handler)
             self.content.append(button)
 
-        def _install(self, _button):
-            args = install_arguments(
+        def chosen_arguments(self):
+            if self.form is None:
+                return None
+            return install_arguments(
                 ("desktop", "full")[self.mode.get_selected()],
                 ("dark", "light")[self.appearance.get_selected()],
                 ("iphone", "ubuntu", "cyber")[self.palette.get_selected()],
-                ("glass", "tilt", "holographic")[self.effect.get_selected()],
+                ("3d-holographic", "glass", "tilt", "holographic")[self.effect.get_selected()],
                 ("both", "clock", "calendar", "none")[self.widgets.get_selected()],
                 spotlight=self.spotlight.get_active(), keep_wallpaper=self.keep.get_active(),
                 reduced_motion=self.motion.get_active(), flatpak=self.flatpak.get_active(),
@@ -208,8 +216,11 @@ def launch_setup(script, read_state, has_old_files):
                 replace_old=self.replace_old is not None and self.replace_old.get_active(),
                 dock=("auto", "golden-gate")[self.dock.get_selected()],
                 edge_glow=self.edge_glow.get_active(),
+                solid=self.solid.get_active(),
             )
-            self._run_terminal(args)
+
+        def _install(self, _button):
+            self._run_terminal(self.chosen_arguments())
 
         def _install_update(self, _button):
             try:
@@ -218,7 +229,7 @@ def launch_setup(script, read_state, has_old_files):
             except (OSError, RuntimeError) as error:
                 self.status.set_text(str(error))
                 return
-            self.close()
+            close_window()
 
         def _run_terminal(self, args):
             try:
@@ -226,7 +237,7 @@ def launch_setup(script, read_state, has_old_files):
             except (OSError, RuntimeError) as error:
                 self.status.set_text(str(error))
                 return
-            self.close()
+            close_window()
 
         def _open_settings(self, _button):
             try:
@@ -234,13 +245,7 @@ def launch_setup(script, read_state, has_old_files):
             except OSError as error:
                 self.status.set_text(str(error))
                 return
-            self.close()
+            # Keep this window open: the Guide tab and the update buttons stay one click away.
+            self.status.set_text("Opened Appearance Settings in its own window.")
 
-    app = Gtk.Application(application_id="io.github.r316n_bd.DarwinGlass.Setup")
-
-    def activate(application):
-        window = application.get_active_window() or SetupWindow(application)
-        window.present()
-
-    app.connect("activate", activate)
-    return app.run([])
+    return SetupPage()

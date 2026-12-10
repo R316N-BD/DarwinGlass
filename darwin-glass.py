@@ -101,7 +101,7 @@ SOURCES = {
 COMMANDS = ("gnome-shell", "gnome-extensions", "gsettings", "dconf", "git", "bash",
             "tar", "xz", "gtk-update-icon-cache", "glib-compile-schemas")
 SUPPORTED_SHELLS = {"48", "49", "50", "51"}
-EFFECTS = ("glass", "tilt", "holographic")
+EFFECTS = ("glass", "tilt", "holographic", extras.COMBINED_EFFECT)
 MIN_FREE_BYTES = 500 * 1024 * 1024
 
 
@@ -283,6 +283,24 @@ def stage_extension(src, dst, shell, expected_uuid, *, configure=None):
         run("glib-compile-schemas", "--strict", dst / "schemas")
 
 
+TAHOE_MONITORS_CHANGED = """      'monitors-changed',
+      () => {
+        this._updateMultiMonitorPreference();
+      },
+"""
+# With fractional scaling, changing the display scale only emits monitors-changed: the
+# St scale factor the dock listens to stays 1. Upstream then kept the dock at the old
+# size, so it glitched until you signed out. Rebuild it at the new size instead.
+TAHOE_MONITORS_REBUILD = """      'monitors-changed',
+      () => {
+        this._updateMultiMonitorPreference();
+        this._updateLayout();
+        this.recreateAllDocks();
+        this.animate({ refresh: true });
+      },
+"""
+
+
 def configure_tahoe_dock(extension, effect, reduced_motion):
     meta = extension / "metadata.json"
     values = json.loads(meta.read_text())
@@ -301,6 +319,7 @@ def configure_tahoe_dock(extension, effect, reduced_motion):
     # Upstream uses Clutter in extension.js without importing it.
     replace_once(extension / "extension.js", "import St from 'gi://St';\n",
                  "import St from 'gi://St';\nimport Clutter from 'gi://Clutter';\n")
+    replace_once(extension / "extension.js", TAHOE_MONITORS_CHANGED, TAHOE_MONITORS_REBUILD)
     extras.stage_tahoe_dock_effects(extension, ROOT, effect, reduced_motion, replace_once)
 
 
@@ -383,7 +402,7 @@ import {registerSpotlightActions} from './darwin-glass-actions.js';""")
 def stage_spotlight_effect(extension, effect):
     popup = extension / "lib/popup/widget/spotlightPopup.js"
     replace_once(popup, "style_class: 'spotlight-container',",
-                 f"style_class: 'spotlight-container darwin-effect-{effect}',")
+                 f"style_class: 'spotlight-container {extras.effect_classes(effect)}',")
     extras.append_surface_styles(extension, ROOT)
 
 
@@ -1030,6 +1049,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         stage_extension(golden / "core/extension", staging / GG, shell_version, GG)
         integrate_panel(staging / GG)
         extras.stage_battery_percentage(staging / GG, replace_once)
+        extras.stage_safe_panel_restore(staging / GG, replace_once)
         extras.stage_surface_effect(staging / GG, ROOT, args.effect, args.reduced_motion, replace_once)
         extras.stage_golden_dock_interactions(staging / GG, ROOT, replace_once)
         extras.stage_panel_palette(staging / GG, palette, replace_once)
@@ -1062,7 +1082,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             stage_extension(ROOT / "extensions" / WIDGETS, staging / WIDGETS, shell_version, WIDGETS)
             if args.effect != "glass":
                 replace_once(staging / WIDGETS / "extension.js", "style_class: 'darwin-glass-widgets',",
-                             f"style_class: 'darwin-glass-widgets darwin-effect-{args.effect}',")
+                             f"style_class: 'darwin-glass-widgets {extras.effect_classes(args.effect)}',")
                 extras.append_surface_styles(staging / WIDGETS, ROOT)
             extras.stage_shell_palette(staging / WIDGETS, palette, "widgets")
             staged_paths.append(staging / WIDGETS)
@@ -1603,7 +1623,7 @@ def setup(journal, install_parser):
     if choose("Appearance", ("dark", "light"), "dark") == "light":
         options.append("--light")
     print("  Glass adds a soft edge glow. 3D Tilt adds pointer-responsive depth. Holographic adds shifting color.")
-    options.extend(("--effect", choose("Effects", EFFECTS, "glass")))
+    options.extend(("--effect", choose("Effects", EFFECTS, extras.COMBINED_EFFECT)))
     if choose("Screen-edge glow", ("off", "on"), "off") == "on":
         options.append("--edge-glow")
     print("  iPhone pairs a Tahoe lake with cool blue. Ubuntu uses aubergine and orange. Cyber uses midnight tones and green.")
@@ -1643,14 +1663,14 @@ def open_settings():
                   wallpaper)
 
 
-def open_setup_gui():
+def open_setup_gui(start="setup"):
     from darwin_setup_gui import launch_setup
 
     def read_state():
         with locked_journal() as journal:
             return json.loads(journal.read_text()) if journal.is_file() else None
 
-    return launch_setup(ROOT / "darwin-glass.py", read_state, recoverable_paths)
+    return launch_setup(ROOT / "darwin-glass.py", read_state, recoverable_paths, start=start)
 
 
 def install_options(args):
@@ -1697,8 +1717,9 @@ def main(argv=None):
     install.add_argument("--reduced-motion", action="store_true", help="reduce blur and dock animation")
     install.add_argument("--dock", choices=("auto", "golden-gate"), default="auto",
                          help="use the compatible Tahoe dock or select the original Golden Gate dock")
-    install.add_argument("--effect", choices=EFFECTS, default="glass",
-                         help="choose Glass, pointer-responsive 3D Tilt, or Holographic surfaces")
+    install.add_argument("--effect", choices=EFFECTS, default=extras.COMBINED_EFFECT,
+                         help="choose 3D Holographic (the default: holographic colours with 3D tilt), "
+                              "Glass, 3D Tilt, or Holographic surfaces")
     install.add_argument("--palette", choices=tuple(PALETTES), default="iphone",
                          help="choose iPhone-inspired, Ubuntu, or Cyber colors")
     install.add_argument("--keep-wallpaper", action="store_true", help="keep the current desktop wallpaper")
@@ -1813,10 +1834,9 @@ def main(argv=None):
                 status()
             return 0
         if args.action == "guide":
-            from darwin_guide import launch_guide
             from darwin_setup_gui import GuiUnavailable
             try:
-                return launch_guide(ROOT)
+                return open_setup_gui(start="guide")
             except GuiUnavailable as error:
                 print(error)
                 return 1
