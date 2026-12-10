@@ -199,6 +199,9 @@ def main(argv=None):
             remove()
         else:
             return status()
+    except FileNotFoundError as error:
+        print(f"Darwin Glass splash: Plymouth is not installed ({error.filename}). This needs Ubuntu's plymouth package.", file=sys.stderr)
+        return 1
     except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
         print(f"Darwin Glass splash: {error}", file=sys.stderr)
         return 1
