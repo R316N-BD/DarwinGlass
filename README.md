@@ -10,7 +10,7 @@ Darwin Glass pairs the floating Dash2Dock Lite from MacOS-26-Gnome with the Gold
 
 ![Golden Gate Quick Settings with Wi-Fi, Bluetooth, media controls, brightness and volume](previews/quick-settings.webp)
 
-The images are design mockups made with earlier coastal artwork and WhiteSur icons. The installer includes an original [Tahoe-inspired lake](assets/darwin-glass-tahoe.jpg), [Cyber midnight lake](assets/darwin-glass-cyber.jpg), or [Ubuntu coastal wallpaper](assets/darwin-glass-ubuntu.svg) depending on your palette. The [capture guide](previews/CAPTURE.md) lists scenes for a running GNOME session.
+The images are design mockups made with earlier coastal artwork and WhiteSur icons. The installer includes a [Tahoe-style picture](assets/darwin-glass-tahoe.jpg), [Cyber midnight lake](assets/darwin-glass-cyber.jpg), or [Ubuntu coastal wallpaper](assets/darwin-glass-ubuntu.svg) depending on your palette. The [capture guide](previews/CAPTURE.md) lists scenes for a running GNOME session.
 
 ## Quick start
 
@@ -74,10 +74,10 @@ For a direct Full install, use:
 python3 darwin-glass.py install --full
 ```
 
-For a direct Desktop only install, use `install --full --no-system`. Install any missing utilities first:
+For a direct Desktop only install, use `install --full --no-system`. Install any missing utilities first. The boot splash also needs `plymouth` and `initramfs-tools`:
 
 ```sh
-sudo apt install git dconf-cli libglib2.0-bin libglib2.0-dev-bin gtk-update-icon-cache xz-utils python3
+sudo apt install git dconf-cli libglib2.0-bin libglib2.0-dev-bin gtk-update-icon-cache xz-utils python3 plymouth initramfs-tools
 ```
 
 Log out and back in after installing. For a smaller command-line install with Spotlight and both widgets, use:
@@ -104,7 +104,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--controls traffic` or `standard` | Choose expanded GTK4 title-button styling. |
 | `--solid` | Use WhiteSur's solid variant, which is more opaque. |
 | `--edge-glow` | Add a Siri-style glow around the screen edges when the Overview opens. Ctrl+Alt+G plays it on demand. Works with any `--effect`. Off by default. |
-| `--glass-style STYLE` | Choose the window style: `glass` (default, the current look), `tilt` (windows swing into place in 3D when they open), `holo` (a holographic sheen that shifts as a window moves across the screen), `tilt-holo` (both), or `glow` (glass with a Siri-style glow around the screen edges when the Overview opens; press Ctrl+Alt+G to play it too). Also asked in `setup`. All effects are off unless chosen and are removed again by `remove`. |
+| `--weather PLACE` | Turn on the weather widget for a place name such as `"Your City, Country"`. The widget finds that place by name. It stays off unless you pass this flag. Requires `--expanded`. |
 | `--wallpaper PATH` | Use your own image (png, jpg, jpeg, webp or svg) as the wallpaper. Can't be combined with `--keep-wallpaper`. |
 | `--font-dir PATH --font-name "NAME SIZE"` | Install the `.otf`/`.ttf` fonts in PATH for your account and use NAME as the interface font. Only install fonts whose licence allows it. |
 | `--firefox-profile PATH` | Style the selected Firefox profile. Can also be set on a standard install. |
@@ -186,6 +186,18 @@ python3 darwin-glass.py install --expanded --spotlight --widgets both --accent o
 | Global menu and keyboard | Installs Orbit’s global menu alongside Golden Gate. Shows **Finder** while Nautilus is active and a **⌘** glyph for the native input-source menu when several layouts are configured. Orbit provides fallback menus. Exported app menus use [Orbit’s companion daemon](https://github.com/Unmade760/orbit-global-menu#installing-the-daemon). |
 
 For example, choose `--accent iris --window-buttons right --controls standard` when installing to change the accent and header controls. Existing user styles can override the expanded CSS. Close affected apps before switching presets or restoring the desktop.
+
+## Boot splash
+
+The boot splash shows the Darwin Glass picture while the computer starts. It needs root, and it changes your boot files, so it is separate from the desktop install:
+
+```sh
+sudo python3 darwin-splash.py install
+python3 darwin-splash.py status
+sudo python3 darwin-splash.py remove
+```
+
+Ubuntu selects the boot theme through `update-alternatives` for `default.plymouth`. The install adds Darwin Glass as a choice, selects it, and rebuilds the boot image with `update-initramfs`. Before changing anything, it backs up your current theme choice, Plymouth config, and boot image to `/usr/local/share/darwin-glass/splash/`. `remove` restores that choice and those files, then rebuilds the boot image. If an install fails partway, it rolls back the same way. Reboot after installing or removing to see the change.
 
 ## MacOS-26-Gnome features in Full
 
@@ -297,7 +309,7 @@ Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE
 - **GTK3:** the WhiteSur or MacTahoe theme goes into your user themes folder (`~/.local/share/themes`).
 - **GTK4 / libadwaita:** newer GNOME apps ignore the classic GTK theme setting. The expanded install writes CSS into `~/.config/gtk-4.0/`, which libadwaita loads on top of Adwaita.
 - **GNOME Shell:** the shell look comes from the theme's `gnome-shell` files, the bundled extensions, and the User Themes extension where it applies.
-- **Blur and glass:** the backdrop blur and glass refraction come from the extensions (Blur My Shell and the Liquid Glass widgets), not from CSS alone. The window style is set with `--glass-style`, and motion with `--reduced-motion`.
+- **Blur and glass:** the backdrop blur and glass refraction come from the extensions (Blur My Shell and the Liquid Glass widgets), not from CSS alone. The window style is set with `--effect glass`, `tilt`, or `holographic`, and motion with `--reduced-motion`.
 - **Reproducibility:** upstream components are pinned to specific commits, and their licence notices are kept.
 
 ## Supported distributions
@@ -310,7 +322,7 @@ Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE
 
 - **Extensions not enabling:** make sure extensions are allowed, then log out and back in. Check `gnome-extensions list`.
 - **GTK4 apps still look default:** reopen the apps.
-- **Blur or glass missing or slow:** check that the extensions are enabled, try `--reduced-motion` or a lighter `--glass-style`, and check your GPU drivers.
+- **Blur or glass missing or slow:** check that the extensions are enabled, try `--reduced-motion` or a lighter `--effect glass`, and check your GPU drivers.
 - **GNOME version mismatch:** run `gnome-shell --version`. Some bundled pieces declare GNOME 48–50 and are skipped on 51.
 - **Login screen not themed:** the greeter is optional and Ubuntu-only. Reboot after installing it, and use `python3 darwin-greeter.py status`.
 - **Want to undo:** run `python3 darwin-glass.py remove`, then log out and back in.
