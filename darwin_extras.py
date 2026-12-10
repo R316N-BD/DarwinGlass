@@ -607,6 +607,13 @@ def expand_dock(extension, appearance, replace_once):
 
 def stage_golden_dock_interactions(extension, root, replace_once):
     path = extension / "modules/dock.js"
+    # GNOME Shell 50 removed affectsInputRegion from addChrome and rejects it
+    # ("Unrecognized parameter"), so the dock would fail to start. Chrome actors
+    # are in the input region anyway.
+    replace_once(path, "            affectsInputRegion: true,\n            trackFullscreen: false,",
+                 "            trackFullscreen: false,")
+    replace_once(path, "addChrome(popup, {affectsInputRegion: true, trackFullscreen: true});",
+                 "addChrome(popup, {trackFullscreen: true});")
     shutil.copy2(root / "integrations/dock-magnification.js", path.with_name("darwin-dock-magnification.js"))
     replace_once(path, "import {GGMinimizeEffects} from '../lib/minimizeEffects.js';",
                  """import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
@@ -836,8 +843,10 @@ export default class Dash2DockLiteExt extends Extension {
         this._darwinHoverStyle = base + dockFinish('holographic', colors, opacity, true);
     }}""")
     dock_js = extension / "dock.js"
+    # dock.js does not import GLib upstream; the Downloads patch below needs it.
     replace_once(dock_js, "import { Animator } from './animator.js';",
                  "import { Animator } from './animator.js';\n"
+                 "import GLib from 'gi://GLib';\n"
                  "import {specialFolder} from './darwin-tahoe-dock-options.js';")
     replace_once(dock_js, "folder: Gio.File.new_for_path('Downloads').get_path(),",
                  "folder: specialFolder(GLib.UserDirectory.DIRECTORY_DOWNLOAD, 'Downloads'),")

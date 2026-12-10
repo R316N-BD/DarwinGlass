@@ -709,6 +709,25 @@ class AppearanceTests(unittest.TestCase):
         self.assertNotIn("pending_preferences", self.inspect())
 
 
+class TestGnome50Compatibility(unittest.TestCase):
+    def test_staged_tahoe_dock_imports_glib_wherever_it_is_used(self):
+        # A missing import made the dock fail, then GNOME Shell crashed while switching docks.
+        with tempfile.TemporaryDirectory() as directory:
+            extension = Path(directory) / "dock"
+            shutil.copytree(ROOT / "vendor/tahoe/extensions/dash2dock-lite@icedman.github.com", extension)
+            with mock.patch.object(cg, "run"):
+                cg.configure_tahoe_dock(extension, "glass", False)
+            for script in extension.rglob("*.js"):
+                text = script.read_text()
+                if re.search(r"\bGLib\.", text):
+                    self.assertRegex(text, r"import GLib from 'gi://GLib';", script.name)
+
+    def test_golden_dock_patch_drops_the_option_gnome_50_rejects(self):
+        source = inspect.getsource(cg.extras.stage_golden_dock_interactions)
+        self.assertIn("affectsInputRegion: true,\\n            trackFullscreen: false,", source)
+        self.assertIn("addChrome(popup, {trackFullscreen: true});", source)
+
+
 class TestCompletePreset(unittest.TestCase):
     def test_wallpaper_assets_match_the_greeter_for_each_palette(self):
         greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
