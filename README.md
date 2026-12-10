@@ -242,9 +242,9 @@ For example, choose `--accent iris --window-buttons right --controls standard` w
 The boot splash shows the Darwin Glass picture while the computer starts. It needs root, and it changes your boot files, so it is separate from the desktop install:
 
 ```sh
-sudo python3 darwin-splash.py install
-python3 darwin-splash.py status
-sudo python3 darwin-splash.py remove
+sudo python3 system/darwin-splash.py install
+python3 system/darwin-splash.py status
+sudo python3 system/darwin-splash.py remove
 ```
 
 Ubuntu selects the boot theme through `update-alternatives` for `default.plymouth`. The install adds Darwin Glass as a choice, selects it, and rebuilds the boot image with `update-initramfs`. Before changing anything, it backs up your current theme choice, Plymouth config, and boot image to `/usr/local/share/darwin-glass/splash/`. `remove` restores that choice and those files, then rebuilds the boot image. If an install fails partway, it rolls back the same way. Reboot after installing or removing to see the change.
@@ -280,17 +280,17 @@ To manage a standalone greeter separately:
 
 ```sh
 sudo apt install libglib2.0-bin libglib2.0-dev-bin
-python3 darwin-greeter.py status
-sudo python3 darwin-greeter.py install
+python3 system/darwin-greeter.py status
+sudo python3 system/darwin-greeter.py install
 ```
 
 Restore a standalone greeter with:
 
 ```sh
-sudo python3 darwin-greeter.py remove
+sudo python3 system/darwin-greeter.py remove
 ```
 
-A non-administrative build test is available with `python3 darwin-greeter.py build BASE.gresource OUTPUT.gresource`.
+A non-administrative build test is available with `python3 system/darwin-greeter.py build BASE.gresource OUTPUT.gresource`.
 
 ## Desktop controls
 
@@ -377,7 +377,7 @@ Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE
 - **GTK4 apps still look default:** reopen the apps.
 - **Blur or glass missing or slow:** check that the extensions are enabled, try `--reduced-motion` or a lighter `--effect glass`, and check your GPU drivers.
 - **GNOME version mismatch:** run `gnome-shell --version`. Some bundled pieces declare GNOME 48–50 and are skipped on 51.
-- **Login screen not themed:** the greeter is optional and Ubuntu-only. Reboot after installing it, and use `python3 darwin-greeter.py status`.
+- **Login screen not themed:** the greeter is optional and Ubuntu-only. Reboot after installing it, and use `python3 system/darwin-greeter.py status`.
 - **Want to undo:** run `python3 darwin-glass.py remove`, then log out and back in.
 - **Still stuck?** Open an issue with your distro and GNOME version, and the output of `python3 darwin-glass.py status`.
 
@@ -394,7 +394,7 @@ Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE
 | --- | --- |
 | `install.sh` | Entry point: checks the session, installs packages, opens the window; `update` reinstalls with your options |
 | `darwin-glass.py` | The installer and every command (`install`, `remove`, `status`, `doctor`, `diagnose`, `gui`, `guide`, `settings`…) |
-| `darwin-greeter.py`, `darwin-splash.py` | Ubuntu sign-in screen and boot splash (need root) |
+| `system/` | Ubuntu sign-in screen (`darwin-greeter.py`) and boot splash (`darwin-splash.py`); they need sudo |
 | `lib/` | Installer modules: window, guide, settings, palettes, extension checks, diagnostics, updates |
 | `extensions/` | Darwin Glass's own GNOME Shell extensions (widgets, effects, lock screen, Tahoe dock) |
 | `integrations/` | Code Darwin Glass adds to the bundled extensions |
@@ -406,4 +406,4 @@ Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and feature requests are welcome; please use the issue templates.
+See [CONTRIBUTING.md](.github/CONTRIBUTING.md). Bug reports and feature requests are welcome; please use the issue templates.

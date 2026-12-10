@@ -75,7 +75,7 @@ def steps(python=None, desktop=None):
         Step("splash", "Install the boot splash",
              "Backs up your current boot files first, then sets your picture as the boot splash. "
              "A failed install restores the backup automatically.",
-             ("sudo", python, "darwin-splash.py", "install"), needs="update-initramfs",
+             ("sudo", python, "system/darwin-splash.py", "install"), needs="update-initramfs",
              in_chain=True),
         Step("restart", "Restart to see it",
              "The boot splash and the sign-in screen appear on the next restart. The desktop "

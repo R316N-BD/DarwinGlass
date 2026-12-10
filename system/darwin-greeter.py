@@ -13,7 +13,7 @@ import sys
 import tempfile
 from xml.etree import ElementTree
 
-PROJECT = Path(__file__).resolve().parent
+PROJECT = Path(__file__).resolve().parents[1]
 GROUP = "gdm-theme.gresource"
 LINK = Path("/usr/share/gnome-shell") / GROUP
 DIRECTORY = Path("/usr/local/share/darwin-glass/gdm")
@@ -32,7 +32,7 @@ GREETER_ACCENTS = {"iphone": "blue", "ubuntu": "orange", "cyber": "green"}
 # here outranks the Ubuntu defaults (orange accent, Ubuntu logo) for the sign-in screen only.
 GDM_DCONF = Path("/usr/share/gdm/dconf")
 SETTINGS = GDM_DCONF / "95-darwin-glass"
-SETTINGS_MARKER = "# Written by Darwin Glass. darwin-greeter.py remove deletes this file."
+SETTINGS_MARKER = "# Written by Darwin Glass. system/darwin-greeter.py remove deletes this file."
 
 
 def run(*args, capture=False, quiet=False):

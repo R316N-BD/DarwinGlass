@@ -1548,7 +1548,7 @@ def remove_boot_splash():
     """Put back the boot splash that install set up. It needs root, so sudo asks for the password."""
     if not SPLASH_MANIFEST.exists():
         return
-    script = ROOT / "darwin-splash.py"
+    script = ROOT / "system" / "darwin-splash.py"
     if subprocess.run(["sudo", sys.executable, str(script), "remove"], check=False).returncode:
         print(f"Could not restore the boot splash. Run: sudo {sys.executable} {script} remove")
 

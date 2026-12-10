@@ -955,7 +955,7 @@ class TestUpdateSafety(unittest.TestCase):
         update = script[script.index('if [ "$action" = "apply-update" ]'):]
         update = update[:update.index("\nfi\n\nif ")]
         self.assertLess(update.index("darwin-splash.py status"), update.index("darwin-glass.py remove"))
-        self.assertLess(update.index("darwin-glass.py install"), update.index("sudo python3 darwin-splash.py install"))
+        self.assertLess(update.index("darwin-glass.py install"), update.index("sudo python3 system/darwin-splash.py install"))
 
     def test_update_reads_saved_options_before_removing(self):
         script = (ROOT / "install.sh").read_text()
@@ -1077,7 +1077,7 @@ class TestDisplayAndDisableSafety(unittest.TestCase):
 
 class TestCompletePreset(unittest.TestCase):
     def test_wallpaper_assets_match_the_greeter_for_each_palette(self):
-        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "system" / "darwin-greeter.py")
         greeter = importlib.util.module_from_spec(greeter_spec)
         greeter_spec.loader.exec_module(greeter)
         for name, palette in cg.PALETTES.items():
@@ -1193,7 +1193,7 @@ class TestCompletePreset(unittest.TestCase):
         ])
 
     def test_standalone_greeter_remove_is_a_no_op_when_nothing_is_staged(self):
-        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "system" / "darwin-greeter.py")
         greeter = importlib.util.module_from_spec(greeter_spec)
         greeter_spec.loader.exec_module(greeter)
         with tempfile.TemporaryDirectory() as directory:
@@ -1206,7 +1206,7 @@ class TestCompletePreset(unittest.TestCase):
                 printed.assert_called_once_with("No Darwin Glass greeter is installed. Nothing to remove.")
 
     def test_standalone_greeter_remove_still_refuses_an_orphaned_resource(self):
-        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "system" / "darwin-greeter.py")
         greeter = importlib.util.module_from_spec(greeter_spec)
         greeter_spec.loader.exec_module(greeter)
         with tempfile.TemporaryDirectory() as directory:
@@ -1220,7 +1220,7 @@ class TestCompletePreset(unittest.TestCase):
                 run.assert_not_called()
 
     def test_greeter_settings_set_accent_hide_logo_and_are_removed(self):
-        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "system" / "darwin-greeter.py")
         greeter = importlib.util.module_from_spec(greeter_spec)
         greeter_spec.loader.exec_module(greeter)
         self.assertEqual(set(greeter.GREETER_ACCENTS), set(greeter.GREETER_PALETTES))
@@ -1247,7 +1247,7 @@ class TestCompletePreset(unittest.TestCase):
                 self.assertIn("/mine.png", settings.read_text())
 
     def test_automatic_greeter_removal_respects_installation_owner(self):
-        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "system" / "darwin-greeter.py")
         greeter = importlib.util.module_from_spec(greeter_spec)
         greeter_spec.loader.exec_module(greeter)
         with tempfile.TemporaryDirectory() as directory:
@@ -1275,7 +1275,7 @@ class TestCompletePreset(unittest.TestCase):
             self.assertFalse(resource.exists())
 
     def test_sync_greeter_rebuilds_from_original_theme_and_preserves_rollback(self):
-        spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "system" / "darwin-greeter.py")
         greeter = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(greeter)
         with tempfile.TemporaryDirectory() as directory:

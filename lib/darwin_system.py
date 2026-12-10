@@ -72,9 +72,9 @@ def install_packages(packages, needs_kvantum):
 
 def greeter_status(run, owner=None):
     args = ("--owner", owner) if owner else ()
-    return run(sys.executable, "-I", ROOT / "darwin-greeter.py", "probe", *args, capture=True).strip()
+    return run(sys.executable, "-I", ROOT / "system" / "darwin-greeter.py", "probe", *args, capture=True).strip()
 
 
 def change_greeter(action, owner, *, palette=None):
     palette_args = ("--palette", palette) if palette else ()
-    sudo("/usr/bin/python3", "-I", ROOT / "darwin-greeter.py", action, "--owner", owner, *palette_args)
+    sudo("/usr/bin/python3", "-I", ROOT / "system" / "darwin-greeter.py", action, "--owner", owner, *palette_args)

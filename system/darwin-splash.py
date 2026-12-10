@@ -5,9 +5,9 @@ The splash shows the picture in assets/darwin-glass-splash.png while the
 computer boots, then fades it in. Installing changes the system boot theme,
 so it runs with sudo, like darwin-greeter.py:
 
-    sudo python3 darwin-splash.py install
-    sudo python3 darwin-splash.py remove
-    python3 darwin-splash.py status
+    sudo python3 system/darwin-splash.py install
+    sudo python3 system/darwin-splash.py remove
+    python3 system/darwin-splash.py status
 
 Ubuntu chooses the boot theme through the update-alternatives system: the link
 /usr/share/plymouth/themes/default.plymouth points at the selected theme file.
@@ -30,7 +30,7 @@ import shutil
 import subprocess
 import sys
 
-PROJECT = Path(__file__).resolve().parent
+PROJECT = Path(__file__).resolve().parents[1]
 PICTURE = PROJECT / "assets" / "darwin-glass-splash.png"
 THEME = "darwin-glass-splash"
 THEMES = Path("/usr/share/plymouth/themes")
@@ -129,7 +129,7 @@ def current_theme():
 
 def require_root(action):
     if os.geteuid() != 0:
-        raise RuntimeError(f"Run {action} with sudo: sudo python3 darwin-splash.py {action}")
+        raise RuntimeError(f"Run {action} with sudo: sudo python3 system/darwin-splash.py {action}")
 
 
 def rebuild_boot_image():

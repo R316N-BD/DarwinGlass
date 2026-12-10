@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location("darwin_splash", ROOT / "darwin-splash.py")
+spec = importlib.util.spec_from_file_location("darwin_splash", ROOT / "system" / "darwin-splash.py")
 ds = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ds)
 
