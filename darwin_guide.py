@@ -27,7 +27,12 @@ class Step:
     in_chain: bool = False      # included in "Run everything"
 
 
-PACKAGES = ("plymouth", "initramfs-tools", "libglib2.0-bin", "libglib2.0-dev-bin")
+# Everything the installer needs from Ubuntu, plus the boot splash tools and the fonts the README names.
+PACKAGES = (
+    "git", "bash", "tar", "xz-utils", "dconf-cli", "libglib2.0-bin", "libglib2.0-dev-bin",
+    "gtk-update-icon-cache", "python3", "python3-gi", "python3-gi-cairo", "gir1.2-gtk-4.0",
+    "fontconfig", "fonts-inter", "fonts-jetbrains-mono", "plymouth", "initramfs-tools",
+)
 
 
 def steps(python=None):
@@ -38,7 +43,7 @@ def steps(python=None):
         Step("check", "Check this computer",
              "Shows what Darwin Glass already has installed, so you know where you are before "
              "changing anything.",
-             (*installer, "status")),
+             (*installer, "status"), optional=True, in_chain=True),
         Step("packages", "Install the system packages",
              "The boot splash needs Ubuntu's Plymouth package. The login-screen tools need the GLib "
              "build tools. Nothing here changes your look yet.",
@@ -69,23 +74,26 @@ def python_for_guide():
 
 
 def chained_argv(all_steps):
-    """One terminal session for everything.
+    """Everything in one terminal, with one password prompt.
 
-    'sudo -v' asks for your password once. Later sudo calls in the chain reuse that
-    approval, so the password is not asked again for each step. Required steps stop
-    the chain on failure. Optional steps (the login screen) are reported and skipped.
+    'sudo -v' asks for your password once. A background loop then refreshes that approval
+    every 50 seconds, so a long install doesn't ask again when sudo's timeout runs out.
+    The loop stops when the terminal session ends. Required steps stop the chain on
+    failure. Optional steps (the status check and the login screen) are reported and skipped.
     """
     chain = [step for step in all_steps if step.in_chain and step.argv]
     if not chain:
         raise ValueError("Nothing to run.")
-    commands = ["sudo -v"]
+    keep_approval = ("(while true; do sudo -n true; sleep 50; done) >/dev/null 2>&1 & "
+                     "keeper=$!; trap 'kill $keeper 2>/dev/null' EXIT")
+    commands = ["sudo apt-get update"]
     for step in chain:
         command = shlex.join(step.argv)
         if step.optional:
             commands.append(f"({command} || echo 'Skipped: {step.title}')")
         else:
             commands.append(command)
-    return ["bash", "-c", " && ".join(commands)]
+    return ["bash", "-c", "sudo -v || exit 1; " + keep_approval + "; " + " && ".join(commands)]
 
 
 def missing_for(step):

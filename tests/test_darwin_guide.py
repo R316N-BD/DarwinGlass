@@ -19,24 +19,28 @@ class GuideTests(unittest.TestCase):
             self.assertTrue(step.why.strip(), step.key)
 
     def test_run_everything_asks_for_the_password_once_then_runs_in_order(self):
-        argv = guide.chained_argv(guide.steps(python="/usr/bin/python3"))
-        self.assertEqual(argv[:2], ["bash", "-c"])
-        commands = argv[2].split(" && ")
-        self.assertEqual(commands[0], "sudo -v")
-        self.assertIn("apt-get install --yes plymouth", commands[1])
-        self.assertIn("darwin-glass.py install --full", commands[2])
-        self.assertIn("sync-greeter", commands[3])
-        self.assertTrue(commands[4].startswith("sudo /usr/bin/python3 darwin-splash.py install"))
-        self.assertEqual(len(commands), 5)
+        script = guide.chained_argv(guide.steps(python="/usr/bin/python3"))[2]
+        self.assertTrue(script.startswith("sudo -v || exit 1;"))
+        self.assertIn("sudo -n true; sleep 50", script)  # keeps the approval alive
+        self.assertIn("trap 'kill $keeper", script)      # and stops it when done
+        order = ["sudo apt-get update", "darwin-glass.py status", "apt-get install --yes",
+                 "darwin-glass.py install --full", "sync-greeter", "darwin-splash.py install"]
+        positions = [script.index(part) for part in order]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_package_list_covers_the_installer_splash_and_fonts(self):
+        for name in ("git", "dconf-cli", "python3-gi", "gir1.2-gtk-4.0", "plymouth",
+                     "initramfs-tools", "fonts-inter", "fonts-jetbrains-mono"):
+            self.assertIn(name, guide.PACKAGES)
 
     def test_login_screen_failure_is_skipped_not_fatal(self):
         command = guide.chained_argv(guide.steps(python="/usr/bin/python3"))[2]
         self.assertIn("(/usr/bin/python3 darwin-glass.py sync-greeter || echo 'Skipped: Refresh the login screen (optional)')", command)
 
-    def test_chain_never_includes_restart_or_the_status_check(self):
+    def test_chain_checks_status_first_and_never_reboots(self):
         argv = guide.chained_argv(guide.steps(python="/usr/bin/python3"))[2]
+        self.assertIn("darwin-glass.py status", argv)
         self.assertNotIn("reboot", argv)
-        self.assertNotIn(" status", argv)
 
     def test_splash_step_reports_missing_plymouth_before_running(self):
         splash = next(step for step in guide.steps() if step.key == "splash")
