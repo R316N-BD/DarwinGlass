@@ -55,9 +55,10 @@
 }
 
 .darwin-calendar-today {
-  min-width: 21px;
-  min-height: 20px;
-  border-radius: 10px;
+  /* Equal width and height in em: a circle that grows with the text size. */
+  width: 1.9em;
+  height: 1.9em;
+  border-radius: 0.95em;
   font-weight: 700;
   color: #182b40;
   background-color: #e6eef9;
