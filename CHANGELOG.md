@@ -5,14 +5,31 @@ All notable changes to Darwin Glass will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Top-level LICENSE (GPL-3.0)
-- CONTRIBUTING.md
-- GitHub issue templates
-- Window styles: `--glass-style` with `tilt`, `holo`, `tilt-holo`, and `glow` (Siri-style screen-edge glow). `glass` stays the default.
-- Expanded README sections: theming internals, troubleshooting, supported distributions, differentiation
+- Step-by-step guide and setup window: packages, desktop, login screen, boot splash and restart, with a "Run everything" button that asks for your password once.
+- Ubuntu sign-in screen theme with its own accent colour, the Darwin Glass picture, and no Ubuntu logo.
+- Boot splash showing the Darwin Glass picture. Boot files are backed up and restored on remove.
+- Siri-style screen-edge glow (`--edge-glow`, Ctrl+Alt+G plays it).
+- Opt-in weather card (`--weather PLACE`), solid glass (`--solid`), custom wallpaper and fonts, more accents, and per-surface glass switches in Settings.
+- Battery percentage beside Golden Gate's battery icon, following GNOME's Show Battery Percentage setting.
+- Update check that never installs anything, with an optional daily timer (`check-updates`, `auto-updates on`).
+- Install checks: before changing anything, the installer checks the extensions it prepared for missing imports, window options GNOME Shell rejects, and syntax errors. A problem in an extension Darwin Glass builds or edits stops the install.
+- Crash notice: if GNOME Shell crashes and turns extensions off, a notification at sign-in explains why the dock and top bar are missing and offers to turn them back on or save a report. `doctor` and `diagnose` name the extension in the crash.
+- `diagnose` lists launchers whose icon no installed theme provides.
+- GPL-3.0 licence, licence notes for bundled parts, contributing guide and issue templates.
 
 ### Changed
-- Improved README introduction and discoverability notes
+- The desktop applies at your next sign-in instead of while GNOME Shell is running.
+- Extensions Darwin Glass installs are marked so GNOME's automatic extension updates leave them alone; use `./install.sh update` to get new versions.
+- `./install.sh update` keeps the options you chose last time and stops if removing the old installation fails.
+- Reinstalling moves leftover Darwin Glass folders aside, and a folder in the way is explained with the exact command to move it.
+- GTK menus and popovers have a solid background.
+- Upstream files are vendored at pinned revisions, so installs need no network for them.
+
+### Fixed
+- Both docks work on GNOME 50, and a dock that fails no longer crashes GNOME Shell.
+- Today's date sits centred in a round marker in the calendar widget.
+- Remove restores the boot splash, the login screen and Darwin Glass's extension settings.
+- Unreadable app folders are skipped instead of failing the install.
 
 ## Earlier
 
