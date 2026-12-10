@@ -51,7 +51,7 @@ def steps(python=None):
         Step("greeter", "Refresh the login screen (optional)",
              "Applies your current palette to the Ubuntu sign-in screen. Run it again after changing "
              "colors. Skip it if your system has no supported sign-in theme.",
-             (*installer, "sync-greeter"), optional=True),
+             (*installer, "sync-greeter"), optional=True, in_chain=True),
         Step("splash", "Install the boot splash",
              "Backs up your current boot files first, then sets your picture as the boot splash. "
              "A failed install restores the backup automatically.",
@@ -65,10 +65,22 @@ def steps(python=None):
 
 
 def chained_argv(all_steps):
-    """One terminal session that runs the chain in order and stops at the first failure."""
-    commands = [shlex.join(step.argv) for step in all_steps if step.in_chain and step.argv]
-    if not commands:
+    """One terminal session for everything.
+
+    'sudo -v' asks for your password once. Later sudo calls in the chain reuse that
+    approval, so the password is not asked again for each step. Required steps stop
+    the chain on failure. Optional steps (the login screen) are reported and skipped.
+    """
+    chain = [step for step in all_steps if step.in_chain and step.argv]
+    if not chain:
         raise ValueError("Nothing to run.")
+    commands = ["sudo -v"]
+    for step in chain:
+        command = shlex.join(step.argv)
+        if step.optional:
+            commands.append(f"({command} || echo 'Skipped: {step.title}')")
+        else:
+            commands.append(command)
     return ["bash", "-c", " && ".join(commands)]
 
 

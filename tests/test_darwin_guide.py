@@ -18,19 +18,23 @@ class GuideTests(unittest.TestCase):
         for step in guide.steps():
             self.assertTrue(step.why.strip(), step.key)
 
-    def test_run_everything_chain_is_packages_desktop_splash_in_order(self):
+    def test_run_everything_asks_for_the_password_once_then_runs_in_order(self):
         argv = guide.chained_argv(guide.steps(python="/usr/bin/python3"))
         self.assertEqual(argv[:2], ["bash", "-c"])
         commands = argv[2].split(" && ")
-        self.assertEqual(len(commands), 3)
-        self.assertIn("apt-get install --yes plymouth initramfs-tools", commands[0])
-        self.assertIn("darwin-glass.py install --full", commands[1])
-        self.assertIn("darwin-splash.py install", commands[2])
-        self.assertTrue(commands[2].startswith("sudo "))
+        self.assertEqual(commands[0], "sudo -v")
+        self.assertIn("apt-get install --yes plymouth", commands[1])
+        self.assertIn("darwin-glass.py install --full", commands[2])
+        self.assertIn("sync-greeter", commands[3])
+        self.assertTrue(commands[4].startswith("sudo /usr/bin/python3 darwin-splash.py install"))
+        self.assertEqual(len(commands), 5)
 
-    def test_chain_never_includes_the_optional_login_screen_or_restart(self):
+    def test_login_screen_failure_is_skipped_not_fatal(self):
+        command = guide.chained_argv(guide.steps(python="/usr/bin/python3"))[2]
+        self.assertIn("(/usr/bin/python3 darwin-glass.py sync-greeter || echo 'Skipped: Refresh the login screen (optional)')", command)
+
+    def test_chain_never_includes_restart_or_the_status_check(self):
         argv = guide.chained_argv(guide.steps(python="/usr/bin/python3"))[2]
-        self.assertNotIn("sync-greeter", argv)
         self.assertNotIn("reboot", argv)
         self.assertNotIn(" status", argv)
 
