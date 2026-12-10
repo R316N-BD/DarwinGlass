@@ -169,8 +169,14 @@ export default class DarwinGlassWidgets extends Extension {
                     continue;
                 }
                 const date = new Date(year, month, day, 12);
-                const text = label(String(day), current ? 'darwin-calendar-today' : '',
-                    Clutter.ActorAlign.CENTER);
+                let text = label(String(day), '', Clutter.ActorAlign.CENTER);
+                if (current) {
+                    // The round marker is its own box, so the number sits in its centre.
+                    // Painting the label itself put the text in the label's top-left corner.
+                    text.set({y_align: Clutter.ActorAlign.CENTER, x_expand: true, y_expand: true});
+                    text = new St.Bin({style_class: 'darwin-calendar-today', child: text,
+                        x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
+                }
                 const title = date.toLocaleDateString(undefined, {dateStyle: 'full'});
                 row.add_child(actionButton(text, title, () => openCalendar(date),
                     'darwin-calendar-cell darwin-widget-action'));
