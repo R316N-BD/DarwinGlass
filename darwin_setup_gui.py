@@ -6,6 +6,9 @@ import subprocess
 import sys
 
 
+CREDIT = "Made by R316N-BD · github.com/R316N-BD/DarwinGlass"
+
+
 class GuiUnavailable(RuntimeError):
     """The chooser needs GTK and a graphical session."""
 
@@ -96,6 +99,9 @@ def launch_setup(script, read_state, has_old_files):
             else:
                 self._choices()
             self.content.append(self.status)
+            footer = Gtk.Label(label=CREDIT, xalign=0.5, margin_top=12)
+            footer.add_css_class("dim-label")
+            self.content.append(footer)
 
         def _heading(self, title):
             heading = Gtk.Label(label=title, xalign=0)

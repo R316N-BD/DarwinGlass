@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from darwin_setup_gui import GuiUnavailable, terminal_argv
+from darwin_setup_gui import CREDIT, GuiUnavailable, terminal_argv
 
 
 @dataclass(frozen=True)
@@ -177,6 +177,8 @@ def launch_guide(root=None):
                 buttons.append(self._button(label, self._next))
             else:
                 buttons.append(self._button("Close", lambda *_: self.close(), suggested=True))
+            footer = self._label(CREDIT, css="dim-label")
+            footer.set_xalign(0.5)
 
         def _button(self, label, handler, *, suggested=False):
             button = Gtk.Button(label=label)
