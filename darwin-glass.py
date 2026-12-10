@@ -32,6 +32,9 @@ GG = "golden-gate-gnome@artdustudiolinux.dev"
 SPOTLIGHT = "spotlight@nin"
 WIDGETS = "darwin-glass-widgets@r316n-bd.github.io"
 EDGE_GLOW = "darwin-glass-effects@r316n-bd.github.io"
+# Interface font used when the repo's fonts/ folder is picked up automatically. Check the
+# family name with: fc-scan --format "%{family}\n" fonts/<file>
+REPO_FONT_NAME = "SF Pro Text 11"
 TAHOE_DOCK_SOURCE = "dash2dock-lite@icedman.github.com"
 TAHOE_DOCK = "darwin-glass-tahoe-dock@r316n-bd.github.io"
 TAHOE_DOCK_SCHEMA = "org.gnome.shell.extensions.darwin-glass-tahoe-dock"
@@ -1309,6 +1312,12 @@ def install_options(args):
         args.shell_theme = True
         args.tray = True
         args.app_grid = True
+    if args.font_dir is None and (ROOT / "fonts").is_dir() and any(
+            path.suffix.lower() in (".otf", ".ttf") for path in (ROOT / "fonts").iterdir()):
+        # Fonts committed in this repo's fonts/ folder are used unless --font-dir names another folder.
+        args.font_dir = ROOT / "fonts"
+        if args.font_name is None:
+            args.font_name = REPO_FONT_NAME
     if args.spotlight is None:
         args.spotlight = args.full
     args.disable_widgets = args.widgets == "none"
