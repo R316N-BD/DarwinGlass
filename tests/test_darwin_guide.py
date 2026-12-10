@@ -53,6 +53,9 @@ class GuideTests(unittest.TestCase):
         restart = next(step for step in guide.steps() if step.key == "restart")
         self.assertIsNone(restart.argv)
 
+    def test_restart_button_uses_systemctl_reboot_ignoring_inhibitors(self):
+        self.assertEqual(guide.RESTART_COMMAND, ("systemctl", "reboot", "-i"))
+
     def test_chain_refuses_to_run_nothing(self):
         with self.assertRaises(ValueError):
             guide.chained_argv(())

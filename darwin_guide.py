@@ -69,6 +69,12 @@ def steps(python=None):
     )
 
 
+# 'systemctl reboot -i' restarts even when an app holds a restart inhibitor (for example a
+# session that is still saving). The button runs it in a visible terminal, so any password
+# prompt from polkit is shown there instead of failing silently.
+RESTART_COMMAND = ("systemctl", "reboot", "-i")
+
+
 def python_for_guide():
     return sys.executable
 
@@ -182,7 +188,7 @@ def launch_guide(root=None):
                     [python_for_guide(), "darwin-glass.py", "check-updates"])))
                 buttons.append(self._button("Run everything", self._run_everything))
             if step.key == "restart":
-                buttons.append(self._button("Restart now", lambda *_: self._run(["systemctl", "reboot"])))
+                buttons.append(self._button("Restart now", lambda *_: self._run(list(RESTART_COMMAND))))
             if self.index < total - 1 and step.key != "restart":
                 label = "Skip" if step.optional else "Next"
                 buttons.append(self._button(label, self._next))
