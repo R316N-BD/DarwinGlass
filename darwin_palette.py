@@ -131,6 +131,16 @@ def gtk_css(palette, light, accent, toolkit):
     background = palette.light if light else palette.dark
     foreground = "#202128" if light else "#f4f5fa"
     raised = mix(background, "#ffffff", 0.26 if light else 0.07)
+    # Menus and popovers get a solid, opaque background so their text stays readable
+    # over busy wallpapers. Windows and headerbars keep the glass look.
+    menu_surface = mix(background, "#ffffff", 0.14 if light else 0.10)
+    menu = f"""
+menu, .menu, .popup, popover.menu > contents, popover > contents {{
+  background-color: {menu_surface};
+  color: {foreground};
+  border: 1px solid rgba(128, 128, 128, 0.45);
+}}
+"""
     if toolkit == "gtk-3.0":
         return f"""
 @define-color theme_selected_bg_color {accent};
@@ -144,7 +154,7 @@ headerbar.titlebar {{
   background-color: {raised};
   color: {foreground};
 }}
-"""
+{menu}"""
     return f"""
 @define-color window_bg_color {background};
 @define-color window_fg_color {foreground};
@@ -156,4 +166,4 @@ headerbar.titlebar {{
   --headerbar-bg-color: {raised};
   --headerbar-fg-color: {foreground};
 }}
-"""
+{menu}"""
