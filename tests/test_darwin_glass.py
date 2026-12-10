@@ -818,6 +818,33 @@ class TestCompletePreset(unittest.TestCase):
                     greeter.remove()
                 run.assert_not_called()
 
+    def test_greeter_settings_set_accent_hide_logo_and_are_removed(self):
+        greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
+        greeter = importlib.util.module_from_spec(greeter_spec)
+        greeter_spec.loader.exec_module(greeter)
+        self.assertEqual(set(greeter.GREETER_ACCENTS), set(greeter.GREETER_PALETTES))
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            settings = folder / "95-darwin-glass"
+            with mock.patch.multiple(greeter, GDM_DCONF=folder, SETTINGS=settings):
+                greeter.write_settings("iphone")
+                text = settings.read_text()
+                self.assertIn("[org/gnome/desktop/interface]\naccent-color='blue'", text)
+                self.assertIn("[org/gnome/login-screen]\nlogo=''", text)
+                self.assertEqual(settings.stat().st_mode & 0o777, 0o644)
+                greeter.write_settings("cyber")
+                self.assertIn("accent-color='green'", settings.read_text())
+                self.assertEqual([path.name for path in folder.iterdir()], [settings.name])
+                greeter.remove_settings()
+                self.assertFalse(settings.exists())
+                # A file Darwin Glass did not write is never overwritten or deleted.
+                settings.write_text("[org/gnome/login-screen]\nlogo='/mine.png'\n")
+                with self.assertRaisesRegex(RuntimeError, "did not write it"):
+                    greeter.write_settings("iphone")
+                with mock.patch("builtins.print"):
+                    greeter.remove_settings()
+                self.assertIn("/mine.png", settings.read_text())
+
     def test_automatic_greeter_removal_respects_installation_owner(self):
         greeter_spec = importlib.util.spec_from_file_location("darwin_greeter", ROOT / "darwin-greeter.py")
         greeter = importlib.util.module_from_spec(greeter_spec)
@@ -827,10 +854,14 @@ class TestCompletePreset(unittest.TestCase):
             state, resource = root / "previous.json", root / "gdm-theme.gresource"
             resource.write_bytes(b"theme")
             state.write_text(json.dumps({"owner": "same", "value": "/theme.gresource", "status": "auto"}))
-            with mock.patch.multiple(greeter, STATE=state, DESTINATION=resource), \
+            settings = root / "95-darwin-glass"
+            settings.write_text(greeter.settings_text("iphone"))
+            with mock.patch.multiple(greeter, STATE=state, DESTINATION=resource,
+                                     GDM_DCONF=root, SETTINGS=settings), \
                  mock.patch.object(greeter, "alternative", return_value=(resource, "manual")), \
                  mock.patch.object(greeter, "run") as run:
                 greeter.remove("other")
+                self.assertTrue(settings.is_file())
                 run.assert_not_called()
                 self.assertTrue(state.is_file())
                 greeter.remove("same")
@@ -838,6 +869,7 @@ class TestCompletePreset(unittest.TestCase):
                     mock.call("update-alternatives", "--auto", greeter.GROUP),
                     mock.call("update-alternatives", "--remove", greeter.GROUP, resource),
                 ])
+                self.assertFalse(settings.exists())
             self.assertFalse(state.exists())
             self.assertFalse(resource.exists())
 
@@ -852,7 +884,8 @@ class TestCompletePreset(unittest.TestCase):
             original.touch()
             previous = {"owner": "same", "value": str(original), "status": "auto"}
             state.write_text(json.dumps(previous))
-            with mock.patch.multiple(greeter, STATE=state, DESTINATION=resource), \
+            with mock.patch.multiple(greeter, STATE=state, DESTINATION=resource,
+                                     GDM_DCONF=root, SETTINGS=root / "95-darwin-glass"), \
                  mock.patch.object(greeter, "alternative", return_value=(resource, "manual")), \
                  mock.patch.object(greeter, "build") as build, \
                  mock.patch.object(greeter, "run") as run:
@@ -862,6 +895,7 @@ class TestCompletePreset(unittest.TestCase):
                 run.assert_not_called()
                 greeter.sync("same", "cyber")
                 build.assert_called_once_with(original, resource, "cyber")
+                self.assertIn("accent-color='green'", (root / "95-darwin-glass").read_text())
                 self.assertEqual(run.call_args_list[-1], mock.call(
                     "update-alternatives", "--set", greeter.GROUP, resource))
             self.assertEqual(json.loads(state.read_text()), previous)

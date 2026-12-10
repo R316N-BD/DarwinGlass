@@ -230,7 +230,7 @@ Ubuntu selects the boot theme through `update-alternatives` for `default.plymout
 
 ## Ubuntu login screen
 
-The GNOME lock screen uses the wallpaper for your selected palette, including when you keep a personal desktop background. Full applies the same palette to the Ubuntu login screen when GDM has a compatible `gdm-theme.gresource` alternative. The login screen uses the palette wallpaper, a glass sign-in card, rounded avatars, and a pill-shaped password field. Full records the previous greeter so `python3 darwin-glass.py remove` can restore it. Reboot after installing to load the updated greeter.
+The GNOME lock screen uses the wallpaper for your selected palette, including when you keep a personal desktop background. Full applies the same palette to the Ubuntu login screen when GDM has a compatible `gdm-theme.gresource` alternative. The login screen uses the palette wallpaper, a glass sign-in card, rounded avatars, and a pill-shaped password field. It also replaces Ubuntu's orange highlight with the palette's accent colour (blue, orange, or green) and hides the Ubuntu logo under the sign-in box; these two settings are kept in `/usr/share/gdm/dconf/95-darwin-glass` and removed with the greeter. Full records the previous greeter so `python3 darwin-glass.py remove` can restore it. Reboot after installing to load the updated greeter.
 
 If the sign-in screen still shows an old wallpaper, open the graphical installer and choose **Sync Ubuntu sign-in screen**, or run `python3 darwin-glass.py sync-greeter` from your checkout. This uses the installed desktop palette and prompts for admin access. It also works after a Desktop only install. Reboot to see the result. Run `python3 darwin-glass.py status` to see which sign-in theme is selected.
 
