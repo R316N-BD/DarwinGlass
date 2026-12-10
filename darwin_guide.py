@@ -56,7 +56,8 @@ def steps(python=None):
         Step("desktop", "Install the Darwin Glass desktop",
              "Applies the desktop theme, the menu bar, the widgets, the dock and the glow. "
              "Weather is off by default because it needs your city. Use Advanced setup to turn it on.",
-             (*installer, "install", "--full", "--widgets", "both", "--solid", "--edge-glow"),
+             (*installer, "install", "--full", "--widgets", "both", "--solid", "--edge-glow",
+              "--replace-old"),
              in_chain=True),
         Step("greeter", "Refresh the login screen (optional)",
              "Applies your current palette to the Ubuntu sign-in screen. Run it again after changing "
