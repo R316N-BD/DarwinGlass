@@ -264,6 +264,16 @@ class TestVisualCompleteness(unittest.TestCase):
         args = apply.call_args.args[0]
         self.assertEqual((str(args.font_dir), args.font_name), ("/tmp", "Custom 11"))
 
+    def test_wallpaper_option_defaults_to_none_and_rejects_missing_files(self):
+        with mock.patch.object(cg, "apply") as apply:
+            cg.main(["install", "--dry-run", "--full"])
+        self.assertIsNone(apply.call_args.args[0].wallpaper)
+        with mock.patch.object(cg, "apply") as apply, \
+                mock.patch("sys.stderr", new=io.StringIO()), \
+                self.assertRaises(SystemExit):
+            cg.main(["install", "--dry-run", "--full", "--wallpaper", "/nonexistent/wall.png"])
+        apply.assert_not_called()
+
     def test_gui_edge_glow_switch_maps_to_cli_flag(self):
         base = dict(spotlight=True, keep_wallpaper=False, reduced_motion=False,
                     flatpak=True, qt=True, greeter=True)
