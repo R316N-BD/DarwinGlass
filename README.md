@@ -32,7 +32,7 @@ Once installed, one command pulls the latest code, removes the current installat
 ./install.sh update
 ```
 
-If the pull fails, nothing is removed. If removing the old installation fails, nothing new is installed. Your options are saved in `~/.local/share/darwin-glass/install-options.json`; without them, `update` uses `--full --widgets both --solid --edge-glow`. A Full install also puts the login screen theme back, so `update` may ask for your password. Sign out and back in, or restart, afterwards.
+If the pull fails, nothing is removed. If removing the old installation fails, nothing new is installed. Your options are saved in `~/.local/share/darwin-glass/install-options.json`; without them, `update` uses `--full --widgets both --solid --edge-glow`. A Full install also puts the login screen theme back, and `update` sets the boot splash up again if it was installed, so it may ask for your password. Sign out and back in, or restart, afterwards.
 
 GNOME updates extensions from extensions.gnome.org by itself. Darwin Glass marks the extensions it installs so those updates leave them alone; otherwise an update could undo Darwin Glass's fixes. Use `./install.sh update` to get new versions.
 
