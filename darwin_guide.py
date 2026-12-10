@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from darwin_setup_gui import CREDIT, GuiUnavailable, terminal_argv
+from darwin_setup_gui import APP_ID, CREDIT, GuiUnavailable, apply_app_icon, terminal_argv
 
 
 @dataclass(frozen=True)
@@ -133,6 +133,9 @@ def launch_guide(root=None):
                              default_width=560, default_height=520)
             header = Gtk.HeaderBar()
             self.set_titlebar(header)
+            icon = apply_app_icon(self, Gtk)
+            icon.set_pixel_size(20)
+            header.pack_start(icon)
             self.index = 0
             self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
                                margin_top=24, margin_bottom=24, margin_start=24, margin_end=24)
