@@ -64,7 +64,7 @@ def steps(python=None):
              in_chain=True),
         Step("restart", "Restart to see it",
              "The boot splash and the sign-in screen appear on the next restart. The desktop "
-             "changes show after you log out and back in.",
+             "desktop changes apply the first time you sign in after the restart.",
              None),
     )
 
