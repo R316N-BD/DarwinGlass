@@ -907,6 +907,19 @@ class TestCrashNotice(unittest.TestCase):
 
 
 class TestUpdateSafety(unittest.TestCase):
+    def test_desktop_applies_before_gnome_shell_starts(self):
+        # Applied by the autostart entry alone, the Ubuntu dock showed for a moment first.
+        unit = cg.early_apply_unit()
+        self.assertIn("Before=graphical-session-pre.target", unit)
+        self.assertIn(f"ConditionPathExists={cg.PENDING}", unit)
+        self.assertIn(f'ExecStart="{cg.LAUNCHER}"', unit)
+        self.assertEqual(cg.early_apply_hook(), "[Unit]\nWants=darwin-glass-apply.service\n")
+        self.assertEqual(cg.EARLY_APPLY.name, "darwin-glass-apply.service")
+        self.assertEqual(cg.EARLY_APPLY_HOOK.parent.name, "graphical-session-pre.target.d")
+        install = inspect.getsource(cg.apply_desktop)
+        self.assertIn("(EARLY_APPLY, early_apply_unit().encode())", install)
+        self.assertIn("(EARLY_APPLY_HOOK, early_apply_hook().encode())", install)
+
     def test_tests_never_point_at_the_real_installation(self):
         # Four rollback tests once deleted the real pending-login.json.
         home = Path.home()
