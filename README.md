@@ -95,6 +95,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--window-buttons left` or `right` | Choose the side for window controls. |
 | `--controls traffic` or `standard` | Choose expanded GTK4 title-button styling. |
 | `--solid` | Use WhiteSur's solid variant, which is more opaque. |
+| `--edge-glow` | Add a Siri-style glow around the screen edges when the Overview opens. Ctrl+Alt+G plays it on demand. Works with any `--effect`. Off by default. |
 | `--glass-style STYLE` | Choose the window style: `glass` (default, the current look), `tilt` (windows swing into place in 3D when they open), `holo` (a holographic sheen that shifts as a window moves across the screen), `tilt-holo` (both), or `glow` (glass with a Siri-style glow around the screen edges when the Overview opens; press Ctrl+Alt+G to play it too). Also asked in `setup`. All effects are off unless chosen and are removed again by `remove`. |
 | `--wallpaper PATH` | Use your own image (png, jpg, jpeg, webp or svg) as the wallpaper. Can't be combined with `--keep-wallpaper`. |
 | `--font-dir PATH --font-name "NAME SIZE"` | Install the `.otf`/`.ttf` fonts in PATH for your account and use NAME as the interface font. Only install fonts whose licence allows it. |

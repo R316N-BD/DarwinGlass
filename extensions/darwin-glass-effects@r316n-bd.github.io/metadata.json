@@ -1,0 +1,14 @@
+{
+  "uuid": "darwin-glass-effects@r316n-bd.github.io",
+  "name": "Darwin Glass Effects",
+  "description": "Siri-style screen-edge glow for Darwin Glass.",
+  "url": "https://github.com/R316N-BD/DarwinGlass",
+  "settings-schema": "org.gnome.shell.extensions.darwin-glass-effects",
+  "shell-version": [
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "version": 1
+}

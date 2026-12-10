@@ -214,7 +214,7 @@ class TestVisualCompleteness(unittest.TestCase):
                 with self.subTest(choice=choice), \
                      mock.patch.object(cg, "locked_journal", return_value=contextlib.nullcontext(journal)), \
                      mock.patch.object(cg, "apply") as apply, \
-                     mock.patch("builtins.input", side_effect=[choice, "light", effect, color, "normal"]), \
+                     mock.patch("builtins.input", side_effect=[choice, "light", effect, "off", color, "normal"]), \
                      contextlib.redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(cg.main(argv), 0)
                     args = apply.call_args.args[0]
