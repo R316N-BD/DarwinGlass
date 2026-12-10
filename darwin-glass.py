@@ -1630,6 +1630,10 @@ def main(argv=None):
                 elif args.action == "sync-greeter":
                     sync_greeter(journal, state)
                 else:
+                    # Check Firefox before anything is restored. Otherwise the check
+                    # fails midway through removal and leaves the desktop half-removed.
+                    if state.get("firefox"):
+                        extras.require_closed_firefox(Path(state["firefox"]["profile"]))
                     restore(journal, state)
     except EOFError:
         print("Darwin Glass setup cancelled.")
