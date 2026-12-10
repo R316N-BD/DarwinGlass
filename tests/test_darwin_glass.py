@@ -864,6 +864,18 @@ class TestCompletePreset(unittest.TestCase):
             return "[{'org.gnome.Nautilus.desktop': <{'position': <0>}>}]"
         self.assertEqual(cg.extras.app_grid_settings(run, Path("/unused"), with_folders=True), ({}, {}))
 
+    def test_unreadable_app_folder_is_skipped_not_fatal(self):
+        from unittest.mock import patch
+        class Locked(Path):
+            def glob(self, pattern):
+                raise PermissionError(13, "Permission denied")
+        self.assertEqual(cg.extras.desktop_files(Locked("/unused-locked-folder")), [])
+        with tempfile.TemporaryDirectory() as temporary:
+            apps = Path(temporary)
+            (apps / "org.gnome.Calculator.desktop").write_text("[Desktop Entry]\nName=Test\n")
+            self.assertEqual([path.name for path in cg.extras.desktop_files(apps)],
+                             ["org.gnome.Calculator.desktop"])
+
     def test_app_folders_use_installed_app_ids(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temporary:
