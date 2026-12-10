@@ -4,9 +4,21 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 
 CREDIT = "Made by R316N-BD · github.com/R316N-BD/DarwinGlass"
+APP_ID = "io.github.r316n_bd.DarwinGlass"
+ICON_DIR = Path(__file__).resolve().parent / "assets" / "icons"
+
+
+def apply_app_icon(window, gtk):
+    """Use the Darwin Glass picture as this window's icon. The icon lives in the repo, not in the system."""
+    from gi.repository import Gdk
+    theme = gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+    theme.add_search_path(str(ICON_DIR))
+    window.set_icon_name(APP_ID)
+    return gtk.Image.new_from_icon_name(APP_ID)
 
 
 class GuiUnavailable(RuntimeError):
@@ -87,6 +99,9 @@ def launch_setup(script, read_state, has_old_files):
                              default_width=540, default_height=560)
             header = Gtk.HeaderBar()
             header.set_title_widget(Gtk.Label(label="Darwin Glass Setup"))
+            icon = apply_app_icon(self, Gtk)
+            icon.set_pixel_size(20)
+            header.pack_start(icon)
             self.set_titlebar(header)
             scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
             self.set_child(scroll)
