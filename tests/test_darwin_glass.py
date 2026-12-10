@@ -932,6 +932,14 @@ class TestUpdateSafety(unittest.TestCase):
         self.assertEqual(values["version"], cg.PINNED_EXTENSION_VERSION)
         self.assertEqual(values["version-name"], "37 (Darwin Glass)")
 
+    def test_update_puts_the_boot_splash_back(self):
+        # remove restores the original splash, so update must reinstall it.
+        script = (ROOT / "install.sh").read_text()
+        update = script[script.index('if [ "$action" = "apply-update" ]'):]
+        update = update[:update.index("\nfi\n\nif ")]
+        self.assertLess(update.index("darwin-splash.py status"), update.index("darwin-glass.py remove"))
+        self.assertLess(update.index("darwin-glass.py install"), update.index("sudo python3 darwin-splash.py install"))
+
     def test_update_reads_saved_options_before_removing(self):
         script = (ROOT / "install.sh").read_text()
         update = script[script.index('if [ "$action" = "apply-update" ]'):]

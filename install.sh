@@ -72,6 +72,12 @@ if [ "$action" = "apply-update" ]; then
     else
         options=(--full --widgets both --solid --edge-glow)
     fi
+    # Remove also puts back the original boot splash, so remember whether the Darwin
+    # Glass splash was installed and set it up again after the new install.
+    splash=false
+    if python3 darwin-splash.py status 2>/dev/null | grep -q "^Darwin Glass splash installed: yes"; then
+        splash=true
+    fi
     # Remove the old version only if one is installed, then install the new one.
     removed=false
     if python3 darwin-glass.py status 2>/dev/null | grep -q "^Darwin Glass state:"; then
@@ -88,6 +94,11 @@ if [ "$action" = "apply-update" ]; then
             echo "Fix the error above, then run ./install.sh install to set Darwin Glass up again." >&2
         fi
         exit 1
+    fi
+    if [ "$splash" = true ]; then
+        echo "Setting up the boot splash again..."
+        sudo python3 darwin-splash.py install \
+            || echo "The boot splash was not set up again. Run: sudo python3 darwin-splash.py install" >&2
     fi
     exit 0
 fi
