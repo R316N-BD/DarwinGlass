@@ -9,9 +9,14 @@ so it runs with sudo, like darwin-greeter.py:
     sudo python3 darwin-splash.py remove
     python3 darwin-splash.py status
 
+Ubuntu chooses the boot theme through the update-alternatives system: the link
+/usr/share/plymouth/themes/default.plymouth points at the selected theme file.
+The install adds the Darwin Glass theme as one choice and selects it. Remove
+selects the previous choice again and removes the Darwin Glass one.
+
 Everything the install changes is backed up first into one folder:
     /usr/local/share/darwin-glass/splash/
-        manifest.json      what was there before (boot theme, config, initramfs)
+        manifest.json      what was selected before, and the saved config and boot image
         plymouthd.conf     copy of /etc/plymouth/plymouthd.conf, if it existed
         initrd.img         copy of the current boot image, if it existed
 Remove copies those files back and then rebuilds the boot image.
@@ -29,7 +34,9 @@ PROJECT = Path(__file__).resolve().parent
 PICTURE = PROJECT / "assets" / "darwin-glass-splash.png"
 THEME = "darwin-glass-splash"
 THEMES = Path("/usr/share/plymouth/themes")
-DEFAULT_LINK = THEMES / "default.plymouth"
+ALTERNATIVE = "default.plymouth"
+DEFAULT_LINK = THEMES / ALTERNATIVE
+PRIORITY = "500"  # above Ubuntu's own themes, so the choice is clear in update-alternatives
 PLYMOUTH_CONF = Path("/etc/plymouth/plymouthd.conf")
 BOOT = Path("/boot")
 BACKUP = Path("/usr/local/share/darwin-glass/splash")
@@ -87,6 +94,10 @@ def paths():
     }
 
 
+def theme_file():
+    return THEMES / THEME / f"{THEME}.plymouth"
+
+
 def write_theme(directory):
     """Write the theme files into directory, which must already exist."""
     if not PICTURE.is_file():
@@ -97,13 +108,33 @@ def write_theme(directory):
     (directory / f"{THEME}.script").write_text(SCRIPT)
 
 
+def alternative():
+    """The selected boot theme file and whether it was chosen by hand ('manual') or automatically ('auto')."""
+    text = run("update-alternatives", "--query", ALTERNATIVE, capture=True)
+    entries = dict(line.split(": ", 1) for line in text.splitlines() if ": " in line)
+    value, status = entries.get("Value"), entries.get("Status")
+    if not value or status not in {"auto", "manual"}:
+        raise RuntimeError(f"This system has no Plymouth boot-theme choice ({ALTERNATIVE}).")
+    return value, status
+
+
+def registered(file):
+    """True if the theme file is one of the choices Ubuntu knows about."""
+    return str(file) in run("update-alternatives", "--query", ALTERNATIVE, capture=True)
+
+
 def current_theme():
-    return run("plymouth-set-default-theme", capture=True)
+    return Path(alternative()[0]).parent.name
 
 
 def require_root(action):
     if os.geteuid() != 0:
         raise RuntimeError(f"Run {action} with sudo: sudo python3 darwin-splash.py {action}")
+
+
+def rebuild_boot_image():
+    # update-initramfs rebuilds the boot image so the chosen theme is used on the next boot.
+    run("update-initramfs", "-u")
 
 
 def backup_boot(p):
@@ -115,10 +146,9 @@ def backup_boot(p):
         raise RuntimeError(f"A backup from an earlier install is still here: {p['backup']}. "
                            "Run remove first.")
     p["backup"].mkdir(parents=True, exist_ok=True)
-    manifest = {"previous_theme": current_theme(), "default_link": None,
+    previous_value, previous_status = alternative()
+    manifest = {"previous_value": previous_value, "previous_status": previous_status,
                 "plymouthd_conf": False, "initrd": None}
-    if p["default_link"].is_symlink():
-        manifest["default_link"] = os.readlink(p["default_link"])
     if p["plymouth_conf"].is_file():
         shutil.copy2(p["plymouth_conf"], p["backup"] / "plymouthd.conf")
         manifest["plymouthd_conf"] = True
@@ -130,17 +160,25 @@ def backup_boot(p):
 
 
 def restore_boot(p, manifest):
-    """Copy the backed-up files back. Used by remove, and by install if it fails part-way."""
+    """Copy the backed-up config and boot image back. Used by remove, and by install if it fails part-way."""
     if manifest["plymouthd_conf"]:
         shutil.copy2(p["backup"] / "plymouthd.conf", p["plymouth_conf"])
     elif p["plymouth_conf"].exists():
         p["plymouth_conf"].unlink()
     if manifest["initrd"]:
         shutil.copy2(p["backup"] / "initrd.img", manifest["initrd"])
-    if manifest["default_link"]:
-        if p["default_link"].is_symlink() or p["default_link"].exists():
-            p["default_link"].unlink()
-        os.symlink(manifest["default_link"], p["default_link"])
+
+
+def select_previous(manifest, file):
+    """Choose the theme that was selected before, then forget the Darwin Glass choice."""
+    if not registered(file):
+        return
+    previous = manifest["previous_value"]
+    if manifest["previous_status"] == "auto" or not Path(previous).is_file():
+        run("update-alternatives", "--auto", ALTERNATIVE)
+    else:
+        run("update-alternatives", "--set", ALTERNATIVE, previous)
+    run("update-alternatives", "--remove", ALTERNATIVE, str(file))
 
 
 def install():
@@ -150,16 +188,23 @@ def install():
         raise RuntimeError(f"A theme named {THEME} already exists at {p['themes'] / THEME}.")
     manifest = backup_boot(p)
     destination = p["themes"] / THEME
+    file = theme_file()
     try:
         destination.mkdir(parents=True)
         write_theme(destination)
-        # -R rebuilds the boot image so the new splash is used on the next boot.
-        run("plymouth-set-default-theme", "-R", THEME)
-    except Exception:
+        run("update-alternatives", "--install", str(p["default_link"]), ALTERNATIVE, str(file), PRIORITY)
+        run("update-alternatives", "--set", ALTERNATIVE, str(file))
+        rebuild_boot_image()
+    except Exception as failure:
+        try:
+            select_previous(manifest, file)
+        except Exception as cleanup:
+            print(f"Darwin Glass splash: the boot-theme choice could not be restored ({cleanup}). "
+                  "Run: sudo update-alternatives --auto default.plymouth", file=sys.stderr)
         shutil.rmtree(destination, ignore_errors=True)
         restore_boot(p, manifest)
         p["manifest"].unlink(missing_ok=True)
-        raise
+        raise failure
     print(f"Installed the boot splash. Your previous boot files are backed up in {p['backup']}. Reboot to see it.")
 
 
@@ -169,13 +214,14 @@ def remove():
     if not p["manifest"].exists():
         raise RuntimeError("No Darwin Glass boot splash is recorded as installed.")
     manifest = json.loads(p["manifest"].read_text())
+    select_previous(manifest, theme_file())
     shutil.rmtree(p["themes"] / THEME, ignore_errors=True)
     restore_boot(p, manifest)
-    # Rebuild the boot image from the restored theme choice.
-    run("plymouth-set-default-theme", "-R", manifest["previous_theme"])
+    rebuild_boot_image()
     p["manifest"].unlink()
+    previous = Path(manifest["previous_value"]).parent.name
     print(f"Restored the boot files from {p['backup']} and set the boot theme back to "
-          f"'{manifest['previous_theme']}'. Reboot to see it.")
+          f"'{previous}'. Reboot to see it.")
 
 
 def status():
@@ -200,8 +246,8 @@ def main(argv=None):
         else:
             return status()
     except FileNotFoundError as error:
-        print(f"Darwin Glass splash: Plymouth is not installed ({error.filename}). "
-              "Install it with: sudo apt install plymouth, then run the splash install again. "
+        print(f"Darwin Glass splash: {error.filename} is not installed. Install the boot tools with: "
+              "sudo apt install plymouth initramfs-tools, then run the splash install again. "
               "Your boot files were not changed.", file=sys.stderr)
         return 1
     except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
