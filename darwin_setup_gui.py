@@ -136,6 +136,12 @@ def launch_setup(script, read_state, has_old_files):
                 self._heading("Darwin Glass is installed")
                 self._button("Open Appearance Settings", self._open_settings, suggested=True)
                 self._button("Sync Ubuntu sign-in screen", lambda *_: self._run_terminal(["sync-greeter"]))
+                self._button("Check for updates", lambda *_: self._run_terminal(["check-updates"]))
+                self.content.append(Gtk.Label(
+                    label="Install update removes and reinstalls Darwin Glass from your copy on GitHub, "
+                          "using the options from your last install. Your Ubuntu login screen is not "
+                          "changed by an update.", xalign=0, wrap=True))
+                self._button("Install update", self._install_update)
             else:
                 self._heading("Restore the previous desktop")
             label = Gtk.Label(label="Restore your previous desktop before choosing a different preset.",
@@ -183,6 +189,15 @@ def launch_setup(script, read_state, has_old_files):
                 edge_glow=self.edge_glow.get_active(),
             )
             self._run_terminal(args)
+
+        def _install_update(self, _button):
+            try:
+                subprocess.Popen(terminal_argv(["bash", str(script.parent / "install.sh"), "update"]),
+                                 cwd=script.parent)
+            except (OSError, RuntimeError) as error:
+                self.status.set_text(str(error))
+                return
+            self.close()
 
         def _run_terminal(self, args):
             try:
