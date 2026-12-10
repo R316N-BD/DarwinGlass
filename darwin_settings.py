@@ -2,7 +2,7 @@
 
 import subprocess
 
-from darwin_preferences import FIELDS, GG, GLASS_OPACITY_KEYS, WIDGETS
+from darwin_preferences import FIELDS, GG, GLASS_OPACITY_KEYS, GLASS_SWITCH_KEYS, WIDGETS
 
 
 def launch(preferences, wallpaper):
@@ -95,7 +95,12 @@ def launch(preferences, wallpaper):
             self.controls.clear()
             self.glass_scale = None
 
-            for name, marker in (("Dock and panel", GG), ("Desktop widgets", WIDGETS)):
+            sections = (
+                ("Dock and panel", GG, lambda key: key.startswith(GG) and key not in GLASS_SWITCH_KEYS),
+                ("Glass surfaces", None, lambda key: key in GLASS_SWITCH_KEYS),
+                ("Desktop widgets", WIDGETS, lambda key: key.startswith(WIDGETS)),
+            )
+            for name, marker, belongs in sections:
                 title = Gtk.Label(label=name, xalign=0)
                 title.add_css_class("title-3")
                 self.groups.append(title)
@@ -105,11 +110,15 @@ def launch(preferences, wallpaper):
                 if marker == GG and all(key in self.snapshot.current for key in GLASS_OPACITY_KEYS):
                     group.append(self._glass_opacity_row())
                 for key in self.snapshot.current:
-                    if key.startswith(marker):
+                    if belongs(key):
                         group.append(self._row(key))
                 if not group.get_first_child():
-                    message = ("Enable the clock or calendar in setup to control them here."
-                               if marker == WIDGETS else "Reload the active preset to edit these controls.")
+                    if marker == WIDGETS:
+                        message = "Enable the clock or calendar in setup to control them here."
+                    elif marker is None:
+                        message = "Reinstall Darwin Glass to add per-surface glass switches."
+                    else:
+                        message = "Reload the active preset to edit these controls."
                     label = Gtk.Label(label=message, xalign=0, wrap=True,
                                       margin_start=12, margin_end=12, margin_top=10, margin_bottom=10)
                     group.append(label)

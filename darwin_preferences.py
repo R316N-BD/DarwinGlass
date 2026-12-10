@@ -9,6 +9,17 @@ import subprocess
 GG = "/org/gnome/shell/extensions/golden-gate-gnome/"
 WIDGETS = "/org/gnome/shell/extensions/darwin-glass-widgets/"
 GLASS_OPACITY_KEYS = (GG + "dock-liquid-glass-alpha", GG + "topbar-opacity")
+BLUR = "/org/gnome/shell/extensions/blur-my-shell/"
+TAHOE_DOCK = "/org/gnome/shell/extensions/darwin-glass-tahoe-dock/"
+# Glass per surface. Each switch is one Blur My Shell component (or dock) that the installer records.
+GLASS_SURFACES = {
+    BLUR + "panel/blur": "Menu bar glass",
+    BLUR + "popup/blur": "Menus and Quick Settings glass",
+    BLUR + "applications/blur": "Window glass",
+}
+# The dock has its own switch, depending on which dock was installed.
+DOCK_GLASS = {"tahoe": TAHOE_DOCK + "blur-background", "golden-gate": GG + "shell-blur-dock"}
+GLASS_SWITCH_KEYS = frozenset(GLASS_SURFACES) | frozenset(DOCK_GLASS.values())
 
 
 @dataclass(frozen=True)
@@ -39,6 +50,9 @@ FIELDS = {
     GG + "dock-launch-animation": Field("Animate app launches", "switch"),
     WIDGETS + "show-clock": Field("Clock", "switch"),
     WIDGETS + "show-calendar": Field("Calendar", "switch"),
+    **{key: Field(label, "switch") for key, label in GLASS_SURFACES.items()},
+    DOCK_GLASS["tahoe"]: Field("Dock glass", "switch"),
+    DOCK_GLASS["golden-gate"]: Field("Dock glass", "switch"),
 }
 
 
@@ -97,6 +111,9 @@ class Preferences:
         defaults = {}
         for key, field in FIELDS.items():
             if state.get("dock") == "tahoe" and key.startswith(GG + "dock-"):
+                continue
+            if key in DOCK_GLASS.values() and DOCK_GLASS.get(state.get("dock")) != key:
+                # Only the switch for the dock that is installed is shown.
                 continue
             record = state["keys"].get(key)
             if record is None:
