@@ -3,6 +3,7 @@
 from contextlib import ExitStack, contextmanager
 import argparse
 import ast
+import base64
 import errno
 import fcntl
 import json
@@ -27,6 +28,9 @@ CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
 STATE_HOME = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
 STATE = STATE_HOME / "darwin-glass"
 JOURNAL = STATE / "installation.json"
+# Desktop changes wait here until the next sign-in, so the current desktop does not change during install.
+PENDING = DATA / "darwin-glass" / "pending-login.json"
+AUTOSTART = CONFIG / "autostart" / "darwin-glass-apply.desktop"
 LEGACY_JOURNAL = STATE_HOME / "coastal-glass/installation.json"
 GG = "golden-gate-gnome@artdustudiolinux.dev"
 SPOTLIGHT = "spotlight@nin"
@@ -558,6 +562,9 @@ def rollback(state, journal=JOURNAL, interrupted=False):
     if firefox and not interrupted:
         extras.restore_firefox_preference(firefox)
     for key, record in reversed(list(state["keys"].items())):
+        if record.get("pending"):
+            # Never applied, so the current value is still the original one.
+            continue
         current = read_key(key)
         if interrupted or current == record["applied"]:
             if current != record["before"]:
@@ -592,6 +599,7 @@ def rollback(state, journal=JOURNAL, interrupted=False):
         print("Cleared wallpaper settings that pointed to missing or removed Darwin Glass files.")
     for target in owned_paths:
         shutil.rmtree(target)
+    PENDING.unlink(missing_ok=True)
     journal.unlink()
 
 
@@ -1121,32 +1129,36 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 if os.path.lexists(target):
                     raise RuntimeError(f"Destination appeared during installation: {target}")
                 publish_directory(staged, target)
+            pending = {"keys": {}, "files": []}
             for change in files:
                 target = Path(change["path"])
-                current, mode = extras.capture_file(target)
+                current, _ = extras.capture_file(target)
                 expected = change["before"]
                 if expected != extras.encode(current):
                     raise RuntimeError(f"Configuration changed while staging {target}.")
-                content = change["data"]
-                state["files"].append({key: value for key, value in change.items() if key != "data"})
+                # Saved now, written at the next sign-in, so the current desktop does not change.
+                pending["files"].append({"path": change["path"], "mode": change["mode"],
+                                         "data": extras.encode(change["data"])})
+                state["files"].append({**{key: value for key, value in change.items() if key != "data"},
+                                       "pending": True})
                 save(state)
-                extras.atomic_write(target, content, mode)
-            if args.fonts and shutil.which("fc-cache"):
-                run("fc-cache", "-f", str(DATA / "fonts"))
             for key, value in values.items():
-                change = {"before": read_key(key), "applied": None}
+                change = {"before": read_key(key), "applied": None, "pending": True}
                 if key in lists:
                     before, after = lists[key]
                     change["members"] = {
                         item: item in before for item in sorted(set(before) ^ set(after))
                     }
                 state["keys"][key] = change
+                pending["keys"][key] = variant(value)
                 save(state)
-                write_key(key, variant(value))
-                change["applied"] = read_key(key)
-                if change["applied"] is None:
-                    raise RuntimeError(f"dconf could not persist {key}.")
-                save(state)
+            write_pending(pending)
+            autostart = autostart_entry().encode()
+            AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
+            extras.atomic_write(AUTOSTART, autostart, 0o644)
+            state["files"].append({"path": str(AUTOSTART), "before": None,
+                                   "applied": extras.digest(autostart), "mode": 0o644})
+            save(state)
             if install_greeter:
                 state["greeter"] = True
                 save(state)
@@ -1168,7 +1180,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             raise
     if font_target and shutil.which("fc-cache"):
         subprocess.run(["fc-cache", "-f", str(font_target)], check=False)
-    print("Darwin Glass installed. Log out and back in to load the new Shell extensions.")
+    print("Darwin Glass installed. Restart to finish: the desktop applies at your next sign-in.")
     if install_greeter:
         print("Reboot to load the new Ubuntu sign-in theme.")
     if args.spotlight:
@@ -1180,6 +1192,58 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         print("Restart Firefox to load its Darwin Glass toolbar.")
     if args.widgets:
         print("Toggle each widget in GNOME Extensions → Darwin Glass Widgets → Preferences.")
+
+
+def write_pending(pending):
+    PENDING.parent.mkdir(parents=True, exist_ok=True)
+    extras.atomic_write(PENDING, json.dumps(pending).encode(), 0o600)
+
+
+def autostart_entry():
+    """A sign-in entry that applies the saved desktop changes once, then removes itself."""
+    return (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Darwin Glass\n"
+        "Comment=Applies the Darwin Glass desktop after you sign in\n"
+        f'Exec="{sys.executable}" "{ROOT / "darwin-glass.py"}" apply-pending\n'
+        "NoDisplay=true\n"
+        "X-GNOME-Autostart-enabled=true\n"
+    )
+
+
+def apply_pending(journal):
+    """Write the desktop changes saved by install. Runs at sign-in, or by hand."""
+    if not PENDING.exists():
+        AUTOSTART.unlink(missing_ok=True)
+        return 0
+    pending = json.loads(PENDING.read_text())
+    if not journal.exists():
+        PENDING.unlink(missing_ok=True)
+        AUTOSTART.unlink(missing_ok=True)
+        return 0
+    state = json.loads(journal.read_text())
+    records = {record["path"]: record for record in state["files"]}
+    for item in pending["files"]:
+        target = Path(item["path"])
+        current, _ = extras.capture_file(target)
+        record = records.get(item["path"])
+        if record is not None and record["before"] != extras.encode(current):
+            print(f"Kept later change to {target}")
+            continue
+        extras.atomic_write(target, base64.b64decode(item["data"]), item["mode"])
+        if record is not None:
+            record["pending"] = False
+    for key, value in pending["keys"].items():
+        write_key(key, value)
+        state["keys"][key]["applied"] = read_key(key)
+        state["keys"][key]["pending"] = False
+    if shutil.which("fc-cache"):
+        subprocess.run(["fc-cache", "-f"], check=False)
+    save(state, journal)
+    PENDING.unlink(missing_ok=True)
+    AUTOSTART.unlink(missing_ok=True)
+    return 0
 
 
 def choose(prompt, choices, default):
@@ -1202,6 +1266,8 @@ def show_status(state):
     from darwin_diagnostics import greeter_summary
 
     print(f"Ubuntu sign-in theme selected: {greeter_summary()}")
+    if PENDING.exists():
+        print("Desktop changes apply at your next sign-in.")
     for path in state["paths"]:
         print(f"  {path}")
 
@@ -1431,6 +1497,7 @@ def main(argv=None):
     install.add_argument("--font-name",
                          help='interface font, for example "SF Pro Display 11" (needs --font-dir)')
     actions.add_parser("remove", help="restore previous settings and remove installed assets")
+    actions.add_parser("apply-pending", help=argparse.SUPPRESS)
     actions.add_parser("status", help="show the installation state")
     args = parser.parse_args(argv)
     if args.action is None:
@@ -1493,6 +1560,8 @@ def main(argv=None):
                 print("Ready to install." if not failures
                       else f"{failures} check(s) failed — see above.")
                 return 0 if not failures else 1
+            if args.action == "apply-pending":
+                return apply_pending(journal)
             if args.action == "setup":
                 setup(journal, install)
             elif args.action == "install":
