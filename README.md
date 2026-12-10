@@ -45,7 +45,15 @@ git clone https://github.com/R316N-BD/DarwinGlass.git
 cd DarwinGlass
 ```
 
-Open the clickable installer as your regular user:
+Open the step-by-step guide as your regular user:
+
+```sh
+python3 darwin-glass.py guide
+```
+
+The guide walks through each step in order and explains why it matters: system packages (including Plymouth for the boot splash), the desktop, the optional login screen, the boot splash, and a restart. Each step runs in a visible terminal so sudo prompts and progress are never hidden. **Run everything** does the packages, desktop, and splash steps in one terminal and stops at the first failure. The login screen and restart stay separate because they are optional or change the whole computer.
+
+If you prefer the chooser with all the options, open it instead:
 
 ```sh
 python3 darwin-glass.py gui

@@ -1406,6 +1406,7 @@ def main(argv=None):
     setup_parser = actions.add_parser("setup", help="choose a preset or restore your desktop")
     setup_parser.add_argument("--terminal", action="store_true", help="open the text setup menu")
     actions.add_parser("gui", help="open the graphical installer")
+    actions.add_parser("guide", help="open the step-by-step guide for packages, desktop, login screen, splash and restart")
     install.add_argument("--solid", action="store_true",
                          help="use WhiteSur's solid variant for a more opaque dock and panel")
     install.add_argument("--font-dir", type=Path,
@@ -1435,6 +1436,14 @@ def main(argv=None):
             return 0
         if args.action == "settings":
             return open_settings()
+        if args.action == "guide":
+            from darwin_guide import launch_guide
+            from darwin_setup_gui import GuiUnavailable
+            try:
+                return launch_guide(ROOT)
+            except GuiUnavailable as error:
+                print(error)
+                return 1
         if args.action == "gui" or (args.action == "setup" and not args.terminal and sys.stdin.isatty()):
             from darwin_setup_gui import GuiUnavailable
             try:
