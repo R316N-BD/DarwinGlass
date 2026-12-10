@@ -249,6 +249,23 @@ def source(name, staging, local, selection=None):
     return checkout
 
 
+# GNOME Shell updates extensions from extensions.gnome.org by itself and swaps the new
+# version in when it restarts. That replaced Darwin Glass's Just Perfection once, which
+# dropped the ownership marker, so remove kept it and the next install stopped. It would
+# also undo every patch in Golden Gate. No published version is this high.
+PINNED_EXTENSION_VERSION = 999999
+
+
+def pin_extension_version(metadata):
+    values = json.loads(metadata.read_text())
+    original = values.get("version")
+    values["version"] = PINNED_EXTENSION_VERSION
+    if original is not None:
+        # Extension Manager shows version-name, so keep the real version visible.
+        values.setdefault("version-name", f"{original} (Darwin Glass)")
+    metadata.write_text(json.dumps(values, indent=2) + "\n")
+
+
 def stage_extension(src, dst, shell, expected_uuid, *, configure=None):
     meta = json.loads((src / "metadata.json").read_text())
     if meta["uuid"] != expected_uuid or shell not in meta["shell-version"]:
@@ -256,6 +273,7 @@ def stage_extension(src, dst, shell, expected_uuid, *, configure=None):
     shutil.copytree(src, dst, symlinks=True, ignore=shutil.ignore_patterns("gschemas.compiled", "locale"))  # English text only
     if configure:
         configure(dst)
+    pin_extension_version(dst / "metadata.json")
     if (dst / "schemas").is_dir():
         run("glib-compile-schemas", "--strict", dst / "schemas")
 

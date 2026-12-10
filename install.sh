@@ -62,21 +62,24 @@ if [ "$action" = "update" ]; then
 fi
 
 if [ "$action" = "apply-update" ]; then
-    # Remove the old version only if one is installed, then install the new one.
-    removed=false
-    if python3 darwin-glass.py status 2>/dev/null | grep -q "^Darwin Glass state:"; then
-        echo "Removing the current installation..."
-        python3 darwin-glass.py remove
-        removed=true
-    fi
     # Reuse the options of the last install (from the guide or the setup window), so an
     # update keeps your choices such as --edge-glow and your fonts. With no saved options,
-    # use the same preset as the guide's desktop step.
+    # use the same preset as the guide's desktop step. Read them before removing: remove
+    # deletes the folder they are saved in.
     saved="${XDG_DATA_HOME:-$HOME/.local/share}/darwin-glass/install-options.json"
     if [ -f "$saved" ]; then
         mapfile -t options < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))))' "$saved")
     else
         options=(--full --widgets both --solid --edge-glow)
+    fi
+    # Remove the old version only if one is installed, then install the new one.
+    removed=false
+    if python3 darwin-glass.py status 2>/dev/null | grep -q "^Darwin Glass state:"; then
+        echo "Removing the current installation..."
+        if ! python3 darwin-glass.py remove; then
+            die "Removing the current installation failed. Nothing new was installed; fix the error above and run update again."
+        fi
+        removed=true
     fi
     # --replace-old moves leftover Darwin Glass folders aside, so a reinstall is not blocked by them.
     if ! python3 darwin-glass.py install "${options[@]}" --replace-old "$@"; then
