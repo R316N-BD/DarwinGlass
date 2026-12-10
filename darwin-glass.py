@@ -786,9 +786,29 @@ def back_up_old_files(paths, dry_run):
 INSTALL_OPTIONS = DATA / "darwin-glass" / "install-options.json"
 
 
+def collapse_options(options):
+    """Keep one copy of each option; a later value replaces an earlier one.
+
+    install.sh update appends your new choices after the saved ones, so without this
+    every changed choice (such as --effect) would be saved again on top of the old one.
+    """
+    pairs = []
+    index = 0
+    while index < len(options):
+        option = options[index]
+        value = None
+        if (option.startswith("--") and "=" not in option and index + 1 < len(options)
+                and not options[index + 1].startswith("--")):
+            value = options[index + 1]
+            index += 1
+        index += 1
+        pairs = [pair for pair in pairs if pair[0] != option] + [(option, value)]
+    return [item for option, value in pairs for item in ((option,) if value is None else (option, value))]
+
+
 def save_install_options(options):
     """Remember the flags of the last successful install, so an update reinstalls the same way."""
-    kept = [option for option in options if option not in ("--replace-old", "--dry-run")]
+    kept = collapse_options([option for option in options if option not in ("--replace-old", "--dry-run")])
     INSTALL_OPTIONS.parent.mkdir(parents=True, exist_ok=True)
     temporary = INSTALL_OPTIONS.with_suffix(".tmp")
     temporary.write_text(json.dumps(kept), encoding="utf-8")
