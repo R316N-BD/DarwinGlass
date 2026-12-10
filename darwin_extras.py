@@ -568,6 +568,9 @@ def blur_settings(config):
         values[path + area + "/blur"] = area in ("overview", "appfolder")
     values[path + "appfolder/pipeline"] = "pipeline_liquid_glass"
     values[path + "overview/pipeline"] = "pipeline_liquid_glass"
+    # Turning a surface's glass on in settings should give the liquid-glass look, not plain blur.
+    for area in ("panel", "dash-to-dock", "applications", "popup"):
+        values[path + area + "/pipeline"] = "pipeline_liquid_glass"
     return values
 
 
