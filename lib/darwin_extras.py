@@ -1006,7 +1006,26 @@ export default class Dash2DockLiteExt extends Extension {
                      """        let renderer = icon._renderer;
         tiltDockIcon(renderer, icon, pointer, nearestIcon === icon &&
           St.Settings.get().enable_animations);""")
+        replace_once(animator, TAHOE_RENDERER_POSITION, TAHOE_RENDERER_POSITION_PIVOTED)
     stage_tahoe_launchers(extension / "services.js", replace_once)
+
+
+# The dock draws each icon as a larger picture shrunk from its top-left corner.
+# tiltDockIcon moves the picture's pivot to its centre so the tilt turns around the
+# middle, and Clutter scales around the same pivot. Without this, every icon slid down
+# and right after the first hover and sank out of the glass bar.
+TAHOE_RENDERER_POSITION = """            renderer.set_position(
+              p[0] + adjustX + icon._icon.translationX - renderOffset[0],
+              ry
+            );
+"""
+TAHOE_RENDERER_POSITION_PIVOTED = TAHOE_RENDERER_POSITION + """            {
+              const [pivotX, pivotY] = renderer.get_pivot_point();
+              const shrink = baseSize * (1 - scaleToTarget);
+              if (pivotX || pivotY)
+                renderer.set_position(renderer.x - shrink * pivotX, renderer.y - shrink * pivotY);
+            }
+"""
 
 
 def stage_tahoe_launchers(path, replace_once):

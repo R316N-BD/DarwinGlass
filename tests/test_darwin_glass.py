@@ -1134,8 +1134,25 @@ class TestCompletePreset(unittest.TestCase):
             shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
             with mock.patch.object(cg, "run"):
                 cg.configure_tahoe_dock(dock, "3d-holographic", False)
-            self.assertIn("tiltDockIcon(renderer", (dock / "animator.js").read_text())
+            animator = (dock / "animator.js").read_text()
+            self.assertIn("tiltDockIcon(renderer", animator)
             self.assertIn("dockFinish('holographic'", (dock / "extension.js").read_text())
+        # The tilt moves the pivot to the icon's centre; the placement must account for
+        # it, or every icon sinks below the glass bar after the first hover.
+        tilt = animator.index("tiltDockIcon(renderer")
+        placed = animator.index(cg.extras.TAHOE_RENDERER_POSITION_PIVOTED)
+        self.assertLess(tilt, placed)
+        self.assertIn("renderer.get_pivot_point()", animator[placed:placed + 600])
+
+    def test_untilted_dock_keeps_upstream_icon_placement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dock = Path(directory) / "dock"
+            shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
+            with mock.patch.object(cg, "run"):
+                cg.configure_tahoe_dock(dock, "glass", False)
+            animator = (dock / "animator.js").read_text()
+        self.assertNotIn("tiltDockIcon", animator)
+        self.assertNotIn("get_pivot_point", animator)
 
     def test_firefox_effect_preserves_profile_styles(self):
         with tempfile.TemporaryDirectory() as directory:
