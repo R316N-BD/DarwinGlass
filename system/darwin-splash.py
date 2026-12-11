@@ -32,6 +32,10 @@ import sys
 
 PROJECT = Path(__file__).resolve().parents[1]
 PICTURE = PROJECT / "assets" / "darwin-glass-splash.png"
+# The animated splash: frame-00.png, frame-01.png, ... from the uploaded GIF. The
+# still picture above is kept as a fallback and as the first frame's source.
+FRAMES = sorted((PROJECT / "assets" / "splash").glob("frame-*.png"))
+FRAME_DELAY = 6  # Plymouth refreshes to wait between frames
 THEME = "darwin-glass-splash"
 THEMES = Path("/usr/share/plymouth/themes")
 ALTERNATIVE = "default.plymouth"
@@ -52,26 +56,43 @@ ImageDir={directory}
 ScriptFile={directory}/{theme}.script
 """
 
-# Plymouth script: a dark background, the picture scaled to the screen height,
-# and a fade-in. Plymouth draws the picture while the system boots.
-SCRIPT = """Window.SetBackgroundTopColor(0.02, 0.02, 0.03);
+def script_text(frame_names):
+    """Plymouth script: a dark background, the animation scaled to the screen height,
+    a fade-in, then the frames repeat. Plymouth has no string formatting, so each
+    frame gets its own line."""
+    loads = "\n".join(
+        f'frames[{index}] = Image("{name}");' for index, name in enumerate(frame_names))
+    return f"""Window.SetBackgroundTopColor(0.02, 0.02, 0.03);
 Window.SetBackgroundBottomColor(0.02, 0.02, 0.03);
 
-logo.image = Image("darwin-glass-splash.png");
-logo.ratio = logo.image.GetWidth() / logo.image.GetHeight();
-logo.width = Window.GetHeight() * logo.ratio;
-logo.image = logo.image.Scale(logo.width, Window.GetHeight());
-logo.sprite = Sprite(logo.image);
+frame_count = {len(frame_names)};
+frame_delay = {FRAME_DELAY};
+{loads}
+for (index = 0; index < frame_count; index++)
+    frames[index] = frames[index].Scale(
+        Window.GetHeight() * frames[index].GetWidth() / frames[index].GetHeight(),
+        Window.GetHeight());
+
+logo.width = frames[0].GetWidth();
+logo.sprite = Sprite(frames[0]);
 logo.sprite.SetX(Window.GetX() + (Window.GetWidth() - logo.width) / 2);
 logo.sprite.SetY(Window.GetY());
 logo.opacity = 0;
 logo.sprite.SetOpacity(0);
+frame = 0;
+ticks = 0;
 
-fun refresh_callback () {
+fun refresh_callback () {{
     if (logo.opacity < 1)
         logo.opacity += 0.02;
     logo.sprite.SetOpacity(logo.opacity);
-}
+    ticks++;
+    if (ticks >= frame_delay) {{
+        ticks = 0;
+        frame = (frame + 1) % frame_count;
+        logo.sprite.SetImage(frames[frame]);
+    }}
+}}
 Plymouth.SetRefreshFunction(refresh_callback);
 """
 
@@ -102,10 +123,17 @@ def write_theme(directory):
     """Write the theme files into directory, which must already exist."""
     if not PICTURE.is_file():
         raise RuntimeError(f"The splash picture is missing: {PICTURE}")
+    if not FRAMES:
+        raise RuntimeError(f"The splash animation frames are missing from {PICTURE.parent / 'splash'}")
     shutil.copy2(PICTURE, directory / "darwin-glass-splash.png")
+    names = []
+    for index, frame in enumerate(FRAMES):
+        name = f"frame-{index:02d}.png"
+        shutil.copy2(frame, directory / name)
+        names.append(name)
     (directory / f"{THEME}.plymouth").write_text(
         PLYMOUTH_FILE.format(directory=directory, theme=THEME))
-    (directory / f"{THEME}.script").write_text(SCRIPT)
+    (directory / f"{THEME}.script").write_text(script_text(names))
 
 
 def alternative():

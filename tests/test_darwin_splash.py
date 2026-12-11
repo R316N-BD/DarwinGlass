@@ -86,8 +86,17 @@ class SplashTests(unittest.TestCase):
             self.assertIn("ModuleName=script", plymouth)
             self.assertIn(f"ScriptFile={directory}/darwin-glass-splash.script", plymouth)
             script = (directory / "darwin-glass-splash.script").read_text()
-            self.assertIn('Image("darwin-glass-splash.png")', script)
+            self.assertIn('frames[0] = Image("frame-00.png");', script)
+            self.assertIn(f'frames[{len(ds.FRAMES) - 1}] = Image("frame-{len(ds.FRAMES) - 1:02d}.png");', script)
+            self.assertIn(f"frame_count = {len(ds.FRAMES)};", script)
+            self.assertIn("logo.sprite.SetImage(frames[frame]);", script)
             self.assertIn("Plymouth.SetRefreshFunction(refresh_callback);", script)
+            for index in range(len(ds.FRAMES)):
+                self.assertTrue((directory / f"frame-{index:02d}.png").is_file())
+
+    def test_animation_has_all_frames_from_the_gif(self):
+        # The uploaded GIF has 16 frames; they must all ship with the splash.
+        self.assertEqual(len(ds.FRAMES), 16)
 
     def test_install_needs_root(self):
         with mock.patch.object(ds.os, "geteuid", return_value=1000), \
