@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/darwin-glass.svg" alt="" width="96">
+  <img src="assets/darwin-glass-splash.png" alt="" width="96">
 </p>
 
 <h1 align="center">Darwin Glass</h1>
