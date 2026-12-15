@@ -1,0 +1,13 @@
+{
+  "upstream": "Keyunge/MacOs-CC-Gnome",
+  "commit": "36f7987b2ef2e4a47a40a77f83c02f1c321d12c5",
+  "license": "GPL-3.0-or-later",
+  "vendored_at": "2026-12-15",
+  "file_count": 90,
+  "tree_sha256": "fa327888f2707f25462168552238b90a60da1898bdcc53c68be46a01d8f37488",
+  "modifications": [
+    "Removed icons/ and icons-sfsymbols/ (Apple SF Symbols/Icons8 artwork) and added a GNOME theme-icon fallback in icons.js.",
+    "Added VENDOR-NOTICES.md and this manifest.",
+    "Do not run the upstream install.sh/Makefile; Darwin Glass stages this copy."
+  ]
+}

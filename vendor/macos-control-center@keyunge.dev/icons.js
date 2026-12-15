@@ -165,6 +165,52 @@ function fallbackFor(key) {
         return 'brightness-high-symbolic';
     if (key.startsWith('apps-grid'))
         return 'view-app-grid-symbolic';
+    // Darwin Glass does not redistribute Apple SF Symbols/Icons8 artwork. Use
+    // GNOME theme icons instead; the candidates above are simply absent.
+    if (key.startsWith('wifi'))
+        return key.includes('disabled') ? 'network-wireless-disabled-symbolic'
+             : key.includes('error') ? 'network-wireless-no-route-symbolic'
+             : 'network-wireless-signal-excellent-symbolic';
+    if (key.startsWith('bluetooth'))
+        return key.includes('connected') ? 'bluetooth-connected-symbolic'
+             : 'bluetooth-active-symbolic';
+    if (key.startsWith('media-'))
+        return key.includes('previous') ? 'media-skip-backward-symbolic'
+             : key.includes('next') ? 'media-skip-forward-symbolic'
+             : key.includes('pause') ? 'media-playback-pause-symbolic'
+             : 'media-playback-play-symbolic';
+    if (key.startsWith('speaker-'))
+        return key.includes('low') ? 'volume-low-symbolic' : 'volume-high-symbolic';
+    if (key.startsWith('airdrop'))
+        return 'share-location-symbolic';
+    if (key.startsWith('airplay'))
+        return 'media-video-symbolic';
+    if (key.startsWith('caffeine'))
+        return 'automation-symbolic';
+    if (key.startsWith('control-center'))
+        return 'settings-system-symbolic';
+    if (key.startsWith('appstore'))
+        return 'applications-system-symbolic';
+    if (key.startsWith('dark-mode') || key.startsWith('moon'))
+        return key.startsWith('moon') ? 'weather-night-symbolic' : 'display-brightness-symbolic';
+    if (key.startsWith('mirror'))
+        return 'monitor-display-symbolic';
+    if (key.startsWith('screenshot'))
+        return 'camera-photo-symbolic';
+    if (key.startsWith('timer'))
+        return 'timer-symbolic';
+    if (key.startsWith('calculator'))
+        return 'calculator-symbolic';
+    if (key.startsWith('spotlight'))
+        return 'system-search-symbolic';
+    if (key.startsWith('location'))
+        return 'location-pin-symbolic';
+    if (key.startsWith('music'))
+        return 'music-note-symbolic';
+    if (key.startsWith('weather'))
+        return 'weather-clear-symbolic';
+    if (key === 'record')
+        return 'media-input-recording-symbolic';
 
     return {
         'ethernet': 'network-wired-symbolic',
