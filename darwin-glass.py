@@ -65,10 +65,19 @@ TAHOE_DOCK_SETTINGS = SHELL + "extensions/darwin-glass-tahoe-dock/"
 GG_SETTINGS = SHELL + "extensions/golden-gate-gnome/"
 WIDGET_SETTINGS = SHELL + "extensions/darwin-glass-widgets/"
 MACOS_CC = "macos-control-center@keyunge.dev"
+MACOS_CC_SCHEMA = "org.gnome.shell.extensions.macos-control-center"
 MACOS_CC_SETTINGS = (
     SHELL + "extensions/macos-control-center/",
     SHELL + "extensions/macos-control-center/glass/",
     SHELL + "extensions/macos-control-center/widgets/",
+)
+# These extension defaults add status icons Darwin Glass already provides. Keep the
+# Control Center button; hide the rest unless the user deliberately re-enables them.
+MACOS_CC_DUPLICATE_PANEL_KEYS = (
+    "show-panel-wifi",
+    "show-panel-bluetooth",
+    "show-panel-battery",
+    "show-panel-battery-percentage",
 )
 # Settings of Darwin Glass's own extensions. Remove deletes those extensions, so these go back
 # to their original values even when the extension rewrote them after it loaded.
@@ -134,7 +143,12 @@ def require(commands):
 
 
 def read_key(key):
-    return run("dconf", "read", key, capture=True).strip() or None
+    try:
+        return run("dconf", "read", key, capture=True).strip() or None
+    except subprocess.CalledProcessError:
+        # dconf exits non-zero for a key that has never been written; that is
+        # an unset key, not an installation failure.
+        return None
 
 
 def write_key(key, value):
@@ -524,6 +538,24 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
     if args.widgets:
         for widget in ("clock", "calendar"):
             values[WIDGET_SETTINGS + "show-" + widget] = args.widgets in (widget, "both")
+    return values
+
+
+def macos_cc_panel_values(args):
+    """Values that stop the CC extension duplicating Darwin Glass's panel.
+
+    The extension's own panel defaults all include status icons. Darwin Glass
+    owns Wi-Fi/Bluetooth/Battery, and with --spotlight it owns Spotlight too.
+    Keep the CC button and (when Tahoe Spotlight is off) the extension's
+    Spotlight; leave everything else to the extension's preferences.
+    """
+    base = MACOS_CC_SCHEMA.replace(".", "/") + "/"
+    values = {
+        base + "show-panel-control-center": "true",
+        base + "show-panel-spotlight": "false" if bool(getattr(args, "spotlight", False)) else "true",
+    }
+    for key in MACOS_CC_DUPLICATE_PANEL_KEYS:
+        values[base + key] = "false"
     return values
 
 
@@ -1030,6 +1062,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         if font_target:
             print(f"  {font_target}/ (your fonts, for this user account)")
         values = settings(args, theme, icon, wallpaper, tahoe_dock)
+        if MACOS_CC in additions:
+            values.update(macos_cc_panel_values(args))
         if args.expanded:
             print("\nExpanded modules configure GTK4, Firefox, the lock screen, icon overrides, blur and widgets during staging.")
         if extras.ROUNDED in additions:
@@ -1240,6 +1274,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 firefox = extras.prepare_firefox(files, profile, ROOT / "appearance", args.effect, palette)
 
         values = settings(args, theme, icon, wallpaper, tahoe_dock)
+        if MACOS_CC in additions:
+            values.update(macos_cc_panel_values(args))
         if args.cursor:
             values[DESKTOP + "interface/cursor-theme"] = extras.CURSOR_THEME
         if args.fonts:

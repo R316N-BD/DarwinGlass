@@ -148,7 +148,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--palette iphone`, `ubuntu`, or `cyber` | Choose Tahoe blue, aubergine and orange, or midnight tones and phosphor green. The palette applies to Darwin Glass surfaces, themed apps, the included wallpaper, and the greeter when installed. The default is `iphone`. |
 | `--keep-wallpaper` | Keep the current desktop background and picture mode. The lock screen still uses the selected palette's wallpaper. |
 | `--expanded` | Add Firefox, MacTahoe GTK4, the app-grid launcher, icon overrides, Orbit menus, desktop extras, and the optional macOS Control Center extension. |
-| `--control-center` / `--no-control-center` | Install/enable the macOS Control Center + Notification Center extension (Keyunge/MacOs-CC-Gnome, vendored). On with `--expanded`/`--full`; UxPlay/scrcpy are needed only for the mirroring card. |
+| `--control-center` / `--no-control-center` | Install/enable the macOS Control Center + Notification Center extension (Keyunge/MacOs-CC-Gnome, vendored). On with `--expanded`/`--full`; the installer hides its duplicate panel icons. UxPlay/scrcpy are needed only for the mirroring card. |
 | `--accent` (`iphone`, `ubuntu`, `cyber`, `ocean`, `iris`, `amber`, `rose`) | Override the palette's dock tint and GTK accents. |
 | `--window-buttons left` or `right` | Choose the side for window controls. |
 | `--controls traffic` or `standard` | Choose expanded GTK4 title-button styling. |
@@ -312,7 +312,7 @@ A non-administrative build test is available with `python3 system/darwin-greeter
 
 With `--control-center` (on by default with `--expanded`/`--full`), Darwin Glass also installs and enables the **macOS Control Center + Notification Center** extension from [Keyunge/MacOs-CC-Gnome](https://github.com/Keyunge/MacOs-CC-Gnome). It adds a macOS-style Control Center and Notification Center, a Spotlight launcher, desktop widgets, dock glass, and an iPhone/Android mirroring card. The card launches **UxPlay** for iPhone AirPlay over Wi-Fi or **scrcpy** for Android/ADB; install `uxplay` or `scrcpy` + `adb` if you want mirroring. The extension tells you which tool is missing instead of failing.
 
-It is vendored under `vendor/macos-control-center@keyunge.dev/` (GPL-3.0-or-later with MIT portions; see `vendor/LICENSES.md`). The extension includes its own Spotlight and widgets, so combining it with `--spotlight`/`--widgets` can add duplicate controls; `--no-control-center` opts out. `python3 darwin-glass.py remove` removes the extension and restores its settings.
+It is vendored under `vendor/macos-control-center@keyunge.dev/` (GPL-3.0-or-later with MIT portions; see `vendor/LICENSES.md`). The installer hides the extension's duplicate Wi-Fi/Bluetooth/Battery/percentage panel buttons; it also hides its Spotlight button when `--spotlight` uses Tahoe's Spotlight, so the extension's Spotlight remains the only one otherwise. The extension's desktop widgets are off by default; enable them in its preferences if wanted. `--no-control-center` disables it and removes it from GNOME's enabled list; `remove` deletes it and restores its settings. The vendored copy does not redistribute Apple SF Symbols/Icons8 artwork; it falls back to GNOME theme icons (see `VENDOR-NOTICES.md`). The Setup window has a macOS Control Center switch; turning it off skips the component.
 
 ## Appearance settings
 

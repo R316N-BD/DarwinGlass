@@ -28,8 +28,10 @@ class GuiUnavailable(RuntimeError):
 def install_arguments(mode, appearance, palette, effect, widgets, *,
                       spotlight, keep_wallpaper, reduced_motion, flatpak, qt, greeter,
                       replace_old=False, dock="auto", edge_glow=False, solid=False,
-                      genie=True, wobbly=True):
+                      genie=True, wobbly=True, control_center=True):
     args = ["install", "--full", "--palette", palette, "--effect", effect, "--widgets", widgets]
+    if not control_center:
+        args.append("--no-control-center")
     # Full turns both on, so only a switch turned off needs saying.
     if not genie:
         args.append("--no-genie")
@@ -146,6 +148,7 @@ def setup_page(Gtk, script, state, has_old_files, close_window):
             self.widgets = self._dropdown("Desktop widgets", ("Clock and calendar", "Clock", "Calendar", "None"))
             self.solid = self._switch("Solid glass (easier to read)", True)
             self.spotlight = self._switch("Spotlight", True)
+            self.control_center = self._switch("macOS Control Center", True)
             self.edge_glow = self._switch("Screen-edge glow when Overview opens", True)
             self.genie = self._switch("Genie effect when minimizing", True)
             self.wobbly = self._switch("Wobbly windows while dragging", True)
@@ -218,7 +221,8 @@ def setup_page(Gtk, script, state, has_old_files, close_window):
                 ("iphone", "ubuntu", "cyber")[self.palette.get_selected()],
                 ("3d-holographic", "glass", "tilt", "holographic")[self.effect.get_selected()],
                 ("both", "clock", "calendar", "none")[self.widgets.get_selected()],
-                spotlight=self.spotlight.get_active(), keep_wallpaper=self.keep.get_active(),
+                spotlight=self.spotlight.get_active(), control_center=self.control_center.get_active(),
+                keep_wallpaper=self.keep.get_active(),
                 reduced_motion=self.motion.get_active(), flatpak=self.flatpak.get_active(),
                 qt=self.qt.get_active(), greeter=self.greeter.get_active(),
                 replace_old=self.replace_old is not None and self.replace_old.get_active(),

@@ -17,6 +17,7 @@ All notable changes to Darwin Glass will be documented in this file.
 - Crash notice: if GNOME Shell crashes and turns extensions off, a notification at sign-in explains why the dock and top bar are missing and offers to turn them back on or save a report. `doctor` and `diagnose` name the extension in the crash.
 - `diagnose` lists launchers whose icon no installed theme provides.
 - GPL-3.0 licence, licence notes for bundled parts, contributing guide and issue templates.
+- Optional macOS Control Center + Notification Center integration: vendored Keyunge/MacOs-CC-Gnome, installer hides duplicate panel controls, Setup toggle, update/remove handling, and GNOME theme icon fallbacks instead of redistributing Apple SF Symbols/Icons8 artwork.
 
 ### Changed
 - The sign-in screen and boot splash helpers moved to `system/` (`sudo python3 system/darwin-splash.py install`), and CONTRIBUTING to `.github/`.
