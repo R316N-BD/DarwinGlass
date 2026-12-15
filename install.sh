@@ -4,6 +4,7 @@
 # Usage:
 #   ./install.sh                       open the interactive setup menu (default)
 #   ./install.sh install --spotlight --widgets both
+#   ./install.sh install --spotlight --widgets both --control-center
 #   ./install.sh status
 #   ./install.sh remove
 #

@@ -64,9 +64,24 @@ WALLPAPER_URIS = (*BACKGROUND_URIS, DESKTOP + "screensaver/picture-uri")
 TAHOE_DOCK_SETTINGS = SHELL + "extensions/darwin-glass-tahoe-dock/"
 GG_SETTINGS = SHELL + "extensions/golden-gate-gnome/"
 WIDGET_SETTINGS = SHELL + "extensions/darwin-glass-widgets/"
+MACOS_CC = "macos-control-center@keyunge.dev"
+MACOS_CC_SCHEMA = "org.gnome.shell.extensions.macos-control-center"
+MACOS_CC_SETTINGS = (
+    SHELL + "extensions/macos-control-center/",
+    SHELL + "extensions/macos-control-center/glass/",
+    SHELL + "extensions/macos-control-center/widgets/",
+)
+# These extension defaults add status icons Darwin Glass already provides. Keep the
+# Control Center button; hide the rest unless the user deliberately re-enables them.
+MACOS_CC_DUPLICATE_PANEL_KEYS = (
+    "show-panel-wifi",
+    "show-panel-bluetooth",
+    "show-panel-battery",
+    "show-panel-battery-percentage",
+)
 # Settings of Darwin Glass's own extensions. Remove deletes those extensions, so these go back
 # to their original values even when the extension rewrote them after it loaded.
-OWNED_EXTENSION_KEYS = (EDGE_GLOW_SETTINGS, TAHOE_DOCK_SETTINGS, GG_SETTINGS, WIDGET_SETTINGS)
+OWNED_EXTENSION_KEYS = (EDGE_GLOW_SETTINGS, TAHOE_DOCK_SETTINGS, GG_SETTINGS, WIDGET_SETTINGS, *MACOS_CC_SETTINGS)
 EXT_LISTS = ("enabled-extensions", "disabled-extensions")
 CONFLICTS = (
     "ubuntu-dock@ubuntu.com",
@@ -128,7 +143,12 @@ def require(commands):
 
 
 def read_key(key):
-    return run("dconf", "read", key, capture=True).strip() or None
+    try:
+        return run("dconf", "read", key, capture=True).strip() or None
+    except subprocess.CalledProcessError:
+        # dconf exits non-zero for a key that has never been written; that is
+        # an unset key, not an installation failure.
+        return None
 
 
 def write_key(key, value):
@@ -521,6 +541,24 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
     return values
 
 
+def macos_cc_panel_values(args):
+    """Values that stop the CC extension duplicating Darwin Glass's panel.
+
+    The extension's own panel defaults all include status icons. Darwin Glass
+    owns Wi-Fi/Bluetooth/Battery, and with --spotlight it owns Spotlight too.
+    Keep the CC button and (when Tahoe Spotlight is off) the extension's
+    Spotlight; leave everything else to the extension's preferences.
+    """
+    base = MACOS_CC_SCHEMA.replace(".", "/") + "/"
+    values = {
+        base + "show-panel-control-center": "true",
+        base + "show-panel-spotlight": "false" if bool(getattr(args, "spotlight", False)) else "true",
+    }
+    for key in MACOS_CC_DUPLICATE_PANEL_KEYS:
+        values[base + key] = "false"
+    return values
+
+
 def extension_lists(args, additions, reuse=()):
     activate = [GG]
     suspend = list(CONFLICTS)
@@ -535,6 +573,8 @@ def extension_lists(args, additions, reuse=()):
         suspend.extend((WIDGETS, extras.GLASS_WIDGETS))
     if args.widgets or extras.GLASS_WIDGETS in additions:
         suspend.append("ding@rastersoft.com")
+    if MACOS_CC in additions:
+        suspend.append("search-light@icedman.github.com")
     activate.extend((*additions, *reuse))
     if args.tray and any(item in extras.TRAY_EXTENSIONS for item in activate):
         suspend.extend(extras.TRAY_EXTENSIONS)
@@ -920,6 +960,9 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                     additions.append(extras.GLASS_WIDGETS)
                 else:
                     print("The enhanced widget bundle declares GNOME 48–50. Darwin Glass widgets remain available.")
+    if args.control_center:
+        additions.append(MACOS_CC)
+        print("Including the macOS Control Center + Notification Center extension.")
     if args.rounded_corners:
         if shell_version in {"48", "49", "50"}:
             additions.append(extras.ROUNDED)
@@ -942,7 +985,7 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             print("Install the User Themes extension for this GNOME version to enable the optional Shell theme.")
     use_shell_theme = extras.USER_THEME in (*additions, *reuse)
     build_user_themes_51 = shell_version == "51" and extras.USER_THEME in additions
-    tahoe_extensions = [uuid for uuid in additions if uuid not in (extras.LOCK, extras.WOBBLY)
+    tahoe_extensions = [uuid for uuid in additions if uuid not in (extras.LOCK, extras.WOBBLY, MACOS_CC)
                         and (uuid != extras.USER_THEME or not build_user_themes_51)]
     flatpak_configs = extras.flatpak_configs(HOME, run) if args.flatpak_gtk else []
     use_mactahoe = args.app_theme == "tahoe" or args.expanded or use_shell_theme or bool(flatpak_configs)
@@ -1019,6 +1062,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
         if font_target:
             print(f"  {font_target}/ (your fonts, for this user account)")
         values = settings(args, theme, icon, wallpaper, tahoe_dock)
+        if MACOS_CC in additions:
+            values.update(macos_cc_panel_values(args))
         if args.expanded:
             print("\nExpanded modules configure GTK4, Firefox, the lock screen, icon overrides, blur and widgets during staging.")
         if extras.ROUNDED in additions:
@@ -1157,8 +1202,11 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             elif extension_id == extras.WOBBLY:
                 extension_source = source("wobbly", staging, args.sources)
             else:
-                root = ROOT if extension_id == extras.LOCK else tahoe
-                extension_source = root / "extensions" / extension_id
+                if extension_id == MACOS_CC:
+                    extension_source = ROOT / "vendor" / MACOS_CC
+                else:
+                    root = ROOT if extension_id == extras.LOCK else tahoe
+                    extension_source = root / "extensions" / extension_id
             stage_extension(extension_source, staging / extension_id, shell_version, extension_id)
             if extension_id == extras.LOCK:
                 shutil.copy2(assets / palette.wallpaper, staging / extension_id / palette.wallpaper)
@@ -1226,6 +1274,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
                 firefox = extras.prepare_firefox(files, profile, ROOT / "appearance", args.effect, palette)
 
         values = settings(args, theme, icon, wallpaper, tahoe_dock)
+        if MACOS_CC in additions:
+            values.update(macos_cc_panel_values(args))
         if args.cursor:
             values[DESKTOP + "interface/cursor-theme"] = extras.CURSOR_THEME
         if args.fonts:
@@ -1740,6 +1790,8 @@ def install_options(args):
         args.shell_theme = True
         args.tray = True
         args.app_grid = True
+    if args.control_center is None:
+        args.control_center = bool(args.full or args.expanded)
     if args.font_dir is None and (ROOT / "fonts").is_dir() and any(
             path.suffix.lower() in (".otf", ".ttf") for path in (ROOT / "fonts").iterdir()):
         # Fonts committed in this repo's fonts/ folder are used unless --font-dir names another folder.
@@ -1792,6 +1844,10 @@ def main(argv=None):
                          help="use your own image (png, jpg, jpeg, webp or svg) as the wallpaper")
     install.add_argument("--spotlight", action=argparse.BooleanOptionalAction, default=None,
                          help="use Tahoe's Spotlight instead of overview search")
+    install.add_argument("--control-center", action=argparse.BooleanOptionalAction, default=None,
+                         help="also install/enable the macOS Control Center + Notification Center extension "
+                              "(Keyunge/MacOs-CC-Gnome, vendored); on with --expanded/--full. "
+                              "UxPlay/scrcpy are needed only for the mirroring card")
     install.add_argument("--edge-glow", action="store_true",
                          help="glow around the screen edges when the Overview opens (Ctrl+Alt+G plays it too)")
     install.add_argument("--widgets", choices=("clock", "calendar", "both", "none"),

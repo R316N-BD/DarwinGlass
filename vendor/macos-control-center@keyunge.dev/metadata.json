@@ -1,0 +1,22 @@
+{
+    "name": "macOS Control Center + Notification Center",
+    "description": "macOS Control Center with the Notification Center included. One extension, one switch: the Control Center panel comes with the macOS-style Notification Center drawer and the 15-second banner.",
+    "uuid": "macos-control-center@keyunge.dev",
+    "url": "https://github.com/keyunge/macos-cc",
+    "settings-schema": "org.gnome.shell.extensions.macos-control-center",
+    "session-modes": [
+        "user",
+        "unlock-dialog"
+    ],
+    "shell-version": [
+        "45",
+        "46",
+        "47",
+        "48",
+        "49",
+        "50",
+        "51"
+    ],
+    "version": 14,
+    "gettext-domain": "macos-control-center"
+}
