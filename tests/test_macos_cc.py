@@ -47,9 +47,14 @@ def opts(**overrides):
 
 
 class MacOSCCPanelTests(unittest.TestCase):
+    def test_panel_keys_are_absolute_dconf_paths(self):
+        values = cli.macos_cc_panel_values(opts(spotlight=False))
+        self.assertTrue(values)
+        self.assertTrue(all(key.startswith("/org/gnome/") for key in values))
+
     def test_duplicate_panel_icons_are_hidden_and_cc_kept(self):
         values = cli.macos_cc_panel_values(opts(spotlight=False))
-        base = "org/gnome/shell/extensions/macos-control-center/"
+        base = "/org/gnome/shell/extensions/macos-control-center/"
         self.assertEqual(values[base + "show-panel-control-center"], "true")
         self.assertEqual(values[base + "show-panel-spotlight"], "true")
         for key in cli.MACOS_CC_DUPLICATE_PANEL_KEYS:
@@ -57,7 +62,7 @@ class MacOSCCPanelTests(unittest.TestCase):
 
     def test_spotlight_is_hidden_only_when_darwin_glass_owns_it(self):
         values = cli.macos_cc_panel_values(opts(spotlight=True))
-        base = "org/gnome/shell/extensions/macos-control-center/"
+        base = "/org/gnome/shell/extensions/macos-control-center/"
         self.assertEqual(values[base + "show-panel-spotlight"], "false")
         self.assertEqual(values[base + "show-panel-control-center"], "true")
 

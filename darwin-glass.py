@@ -845,7 +845,7 @@ def macos_cc_panel_values(args):
     Keep the CC button and (when Tahoe Spotlight is off) the extension's
     Spotlight; leave everything else to the extension's preferences.
     """
-    base = MACOS_CC_SCHEMA.replace(".", "/") + "/"
+    base = "/" + MACOS_CC_SCHEMA.replace(".", "/") + "/"
     values = {
         base + "show-panel-control-center": "true",
         base + "show-panel-spotlight": "false" if bool(getattr(args, "spotlight", False)) else "true",
