@@ -1,0 +1,9 @@
+Vendored by Darwin Glass from Keyunge/MacOs-CC-Gnome.
+Upstream commit: 36f7987b2ef2e4a47a40a77f83c02f1c321d12c5
+Upstream: https://github.com/Keyunge/MacOs-CC-Gnome
+
+License: GNU GPL v3 or later (see LICENSE-GPL3.txt).
+The extension includes MIT-licensed files (notably extension.js and
+scrcpyMirror.js), the Liquid Glass Widgets merge (see
+THIRD-PARTY-LICENSES.txt and lg/LICENSE), and other third-party components.
+Keep this notice and the upstream licence files with the code.

@@ -147,7 +147,8 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--effect 3d-holographic`, `glass`, `tilt`, or `holographic` | 3D Holographic (the default) combines iridescent edges with beveled depth and pointer-responsive tilt. Glass uses a soft edge glow, Tilt adds the depth and tilt alone, and Holographic the iridescent edges alone. |
 | `--palette iphone`, `ubuntu`, or `cyber` | Choose Tahoe blue, aubergine and orange, or midnight tones and phosphor green. The palette applies to Darwin Glass surfaces, themed apps, the included wallpaper, and the greeter when installed. The default is `iphone`. |
 | `--keep-wallpaper` | Keep the current desktop background and picture mode. The lock screen still uses the selected palette's wallpaper. |
-| `--expanded` | Add Firefox, MacTahoe GTK4, the app-grid launcher, icon overrides, Orbit menus, and desktop extras. |
+| `--expanded` | Add Firefox, MacTahoe GTK4, the app-grid launcher, icon overrides, Orbit menus, desktop extras, and the optional macOS Control Center extension. |
+| `--control-center` / `--no-control-center` | Install/enable the macOS Control Center + Notification Center extension (Keyunge/MacOs-CC-Gnome, vendored). On with `--expanded`/`--full`; UxPlay/scrcpy are needed only for the mirroring card. |
 | `--accent` (`iphone`, `ubuntu`, `cyber`, `ocean`, `iris`, `amber`, `rose`) | Override the palette's dock tint and GTK accents. |
 | `--window-buttons left` or `right` | Choose the side for window controls. |
 | `--controls traffic` or `standard` | Choose expanded GTK4 title-button styling. |
@@ -307,6 +308,12 @@ A non-administrative build test is available with `python3 system/darwin-greeter
 | `>appearance`, `>keyboard`, `>sharing` | The matching GNOME Settings panel |
 | `>downloads`, `>documents`, `>pictures` | The corresponding folder configured for your account, if it exists |
 
+### macOS Control Center
+
+With `--control-center` (on by default with `--expanded`/`--full`), Darwin Glass also installs and enables the **macOS Control Center + Notification Center** extension from [Keyunge/MacOs-CC-Gnome](https://github.com/Keyunge/MacOs-CC-Gnome). It adds a macOS-style Control Center and Notification Center, a Spotlight launcher, desktop widgets, dock glass, and an iPhone/Android mirroring card. The card launches **UxPlay** for iPhone AirPlay over Wi-Fi or **scrcpy** for Android/ADB; install `uxplay` or `scrcpy` + `adb` if you want mirroring. The extension tells you which tool is missing instead of failing.
+
+It is vendored under `vendor/macos-control-center@keyunge.dev/` (GPL-3.0-or-later with MIT portions; see `vendor/LICENSES.md`). The extension includes its own Spotlight and widgets, so combining it with `--spotlight`/`--widgets` can add duplicate controls; `--no-control-center` opts out. `python3 darwin-glass.py remove` removes the extension and restores its settings.
+
 ## Appearance settings
 
 Open the graphical settings window from a GNOME session with Darwin Glass installed.
@@ -340,6 +347,7 @@ Log out and back in after removing. If Full themed the Ubuntu sign-in screen, re
 | --- | --- |
 | Dock, panel, preferences, and shell blur | [Golden Gate GNOME](https://github.com/CarmiMbantu/golden-gate-gnome/tree/a3a40adef4248c96531d536d0f4a4415de767c2f) |
 | Dash2Dock Lite, refraction, widgets, Orbit menus, and optional launcher | [MacOS-26-Gnome pinned source](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d) and [Spotlight](https://github.com/xnoviiq/MacOS-26-Gnome/tree/c3eb105e79d9ea832ffacf188196065ad5c68a8d/extensions/spotlight%40nin) |
+| macOS Control Center + Notification Center | [Keyunge/MacOs-CC-Gnome](https://github.com/Keyunge/MacOs-CC-Gnome) (GPL-3.0-or-later; MIT portions), vendored at `vendor/macos-control-center@keyunge.dev/` |
 | Tahoe GTK3, GTK4, and Shell | [MacTahoe GTK by vinceliuice](https://github.com/vinceliuice/MacTahoe-gtk-theme/tree/1e45e19f510edb8cde18fa84d6cd5319f60b086b) |
 | Qt Widgets | [MacTahoe Kvantum by vinceliuice](https://github.com/vinceliuice/MacTahoe-kde/tree/cbf6a1f71b591d143184855d62f6272ce533e7c3/Kvantum/MacTahoe) |
 | User Themes for GNOME 51 | [GNOME Shell Extensions 51.0](https://github.com/GNOME/gnome-shell-extensions/tree/c981667a97cbd9ef3a743b00803467b843e65c85/extensions/user-theme) |
@@ -353,7 +361,7 @@ The installer fetches upstream components from pinned revisions and preserves th
 
 ## Licence
 
-Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE`). Vendored and borrowed components keep their own licences, listed in `vendor/LICENSES.md`.
+Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE`). Vendored and borrowed components keep their own licences, listed in `vendor/LICENSES.md`. The vendored macOS Control Center extension is GPL-3.0-or-later with MIT portions.
 
 ## Theming internals
 
@@ -379,6 +387,8 @@ Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE
 - **GNOME version mismatch:** run `gnome-shell --version`. Some bundled pieces declare GNOME 48–50 and are skipped on 51.
 - **Login screen not themed:** the greeter is optional and Ubuntu-only. Reboot after installing it, and use `python3 system/darwin-greeter.py status`.
 - **Want to undo:** run `python3 darwin-glass.py remove`, then log out and back in.
+- **Control Center or Spotlight duplicates:** the extension includes its own Spotlight and widgets. If you see duplicate controls, disable the extra extension or use `--no-control-center`.
+- **UxPlay/scrcpy missing:** install `uxplay` and/or `scrcpy` + `adb`; the mirroring card notifies you instead of failing.
 - **Still stuck?** Open an issue with your distro and GNOME version, and the output of `python3 darwin-glass.py status`.
 
 ## How Darwin Glass differs
@@ -400,7 +410,7 @@ Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE
 | `integrations/` | Code Darwin Glass adds to the bundled extensions |
 | `appearance/` | CSS for GTK4, Firefox, Quick Settings, finishes and the sign-in screen |
 | `assets/`, `fonts/`, `previews/` | Wallpapers, icons, fonts and README images |
-| `vendor/` | Pinned copies of the upstream themes and extensions, with their licences |
+| `vendor/` | Pinned copies of the upstream themes and extensions, including the macOS Control Center extension, with their licences |
 | `extras/` | Optional tweaks outside the installer, see [extras/README.md](extras/README.md) |
 | `tests/` | Unit tests, run with `python3 -m unittest tests/test_*.py` |
 
