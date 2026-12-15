@@ -596,7 +596,8 @@ def blur_settings(config):
         values[path + key] = RawVariant(parser["blur-my-shell"][key])
     for area in ("overview", "appfolder", "panel", "dash-to-dock", "applications", "screenshot",
                  "lockscreen", "window-list", "coverflow-alt-tab", "popup"):
-        values[path + area + "/blur"] = area in ("overview", "appfolder")
+        values[path + area + "/blur"] = area in (
+            "overview", "appfolder", "panel", "applications", "popup")
     values[path + "appfolder/pipeline"] = "pipeline_liquid_glass"
     values[path + "overview/pipeline"] = "pipeline_liquid_glass"
     # Turning a surface's glass on in settings should give the liquid-glass look, not plain blur.
