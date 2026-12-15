@@ -403,12 +403,6 @@ class TestVisualCompleteness(unittest.TestCase):
         self.assertIn(cg.TAHOE_DOCK_SOURCE, lists[cg.SHELL + "disabled-extensions"][1])
         self.assertIn("ding@rastersoft.com", lists[cg.SHELL + "disabled-extensions"][1])
 
-    @unittest.skipUnless(shutil.which("node"), "Node is required for the dock runtime fixtures")
-    def test_dock_runtime_fixtures(self):
-        proc = subprocess.run(["node", "--test", str(ROOT / "tests/test-dock-runtime.mjs")],
-                              capture_output=True, text=True)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-
     def test_full_install_with_no_widgets_suspends_preexisting_widget_extensions(self):
         with mock.patch.object(cg, "apply") as apply:
             self.assertEqual(cg.main(["install", "--full", "--widgets", "none", "--dry-run"]), 0)

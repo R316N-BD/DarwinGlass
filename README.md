@@ -26,7 +26,7 @@
 
 ## Features
 
-- **Mac-style dock** with magnification, running-app indicators, Downloads and Trash, and an automatic fallback dock if it ever fails.
+- **Mac-style dock** with magnification, running-app indicators, Downloads and Trash.
 - **Glass top bar and Quick Settings** with a battery percentage, side-by-side Wi-Fi and Bluetooth, and volume and brightness sliders.
 - **Spotlight** on Ctrl+Space, with `>` actions for settings and folders.
 - **Desktop widgets:** clock and calendar cards, plus an optional weather card.
