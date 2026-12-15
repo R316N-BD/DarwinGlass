@@ -388,13 +388,18 @@ class TestVisualCompleteness(unittest.TestCase):
             self.assertEqual(cg.main(["install", "--full", "--dry-run"]), 0)
         args = apply.call_args.args[0]
         self.assertEqual(args.dock, "auto")
-        values = cg.settings(args, "theme", "icon", Path("/wallpaper"), tahoe_dock=True)
+        with mock.patch.object(cg, "read_key", return_value=None):
+            values = cg.settings(args, "theme", "icon", Path("/wallpaper"), tahoe_dock=True)
         self.assertEqual(values[cg.GG_SETTINGS + "enabled-modules"], ["topbar"])
         self.assertEqual(values[cg.TAHOE_DOCK_SETTINGS + "dock-location"], 0)
         self.assertFalse(values[cg.TAHOE_DOCK_SETTINGS + "autohide-dash"])
         self.assertEqual(values[cg.GG_SETTINGS + "dock-position"], "bottom")
         self.assertEqual(values[cg.GG_SETTINGS + "dock-icon-size"], 48)
         self.assertEqual(values[cg.GG_SETTINGS + "dock-magnification"], 1.45)
+        self.assertEqual(values[cg.TAHOE_DOCK_SETTINGS + "dock-backend"], "auto")
+        self.assertEqual(values[cg.TAHOE_DOCK_SETTINGS + "dock-padding-px"], 6)
+        self.assertEqual(values[cg.TAHOE_DOCK_SETTINGS + "dock-icon-size"], 48)
+        self.assertEqual(values[cg.TAHOE_DOCK_SETTINGS + "dock-liquid-glass"], True)
         self.assertFalse(values[cg.TAHOE_DOCK_SETTINGS + "hide-labels"])
         with mock.patch.object(cg, "run", return_value="@as []"):
             lists = cg.extension_lists(args, [cg.TAHOE_DOCK, cg.extras.GLASS_WIDGETS])
@@ -690,16 +695,16 @@ class AppearanceTests(unittest.TestCase):
 
     def test_linked_opacity_edits_keep_independent_restore_values(self):
         state = self.inspect()
-        for key, default, original in zip(GLASS_OPACITY_KEYS, ("0.48", "0.39"), ("0.4", "0.3"), strict=True):
+        for key, default, original in zip(GLASS_OPACITY_KEYS, ("0.48", "0.42", "0.39"), ("0.4", "0.35", "0.3"), strict=True):
             state["keys"][key] = {"before": original, "applied": default}
             self.raw[key] = default
         self.save(state, self.journal)
 
         snapshot = self.preferences.load()
         updated = self.preferences.apply(snapshot, dict.fromkeys(GLASS_OPACITY_KEYS, 0.85))
-        self.assertEqual([updated.current[key] for key in GLASS_OPACITY_KEYS], [0.85, 0.85])
-        self.assertEqual([updated.defaults[key] for key in GLASS_OPACITY_KEYS], [0.48, 0.39])
-        self.assertEqual([self.inspect()["keys"][key]["before"] for key in GLASS_OPACITY_KEYS], ["0.4", "0.3"])
+        self.assertEqual([updated.current[key] for key in GLASS_OPACITY_KEYS], [0.85] * 3)
+        self.assertEqual([updated.defaults[key] for key in GLASS_OPACITY_KEYS], [0.48, 0.42, 0.39])
+        self.assertEqual([self.inspect()["keys"][key]["before"] for key in GLASS_OPACITY_KEYS], ["0.4", "0.35", "0.3"])
 
     def test_reload_rejects_stale_window_and_preserves_external_changes(self):
         snapshot = self.preferences.load()
@@ -1049,12 +1054,42 @@ class TestDisplayAndDisableSafety(unittest.TestCase):
             shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
             with mock.patch.object(cg, "run"):
                 cg.configure_tahoe_dock(dock, "glass", False)
-            text = (dock / "extension.js").read_text()
+            text = (dock / "tahoe-extension.js").read_text()
+            root = (dock / "extension.js").read_text()
             dock_code = (dock / "dock.js").read_text()
         self.assertIn(cg.TAHOE_MONITORS_REBUILD, text)
         self.assertIn("this.recreateAllDocks();\n        this.animate({ refresh: true });", text)
+        # The root selects the backend; the Tahoe class keeps the upstream fixes.
+        self.assertIn("import TahoeDock from './tahoe-extension.js'", root)
+        self.assertIn("GGDockModule", root)
+        self.assertIn("dock-backend", root)
         # The old dock's bounce animation can outlive the rebuild; it must not fail.
         self.assertIn("_findIcons() {\n      if (!this.dash) {\n        return [];", dock_code)
+
+    def test_unified_dock_schema_has_gg_backend_and_padding(self):
+        # One extension, two backends: the Tahoe schema carries Golden Gate's
+        # dock keys (padding renamed because the Tahoe dock owns the double).
+        with tempfile.TemporaryDirectory() as directory:
+            dock = Path(directory) / "dock"
+            shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
+            with mock.patch.object(cg, "run"):
+                cg.configure_tahoe_dock(dock, "glass", False)
+            schema = dock / "schemas" / f"{cg.TAHOE_DOCK_SCHEMA}.gschema.xml"
+            text = schema.read_text()
+            for key in ("dock-padding-px", "dock-backend", "dock-icon-size",
+                        "dock-liquid-glass", "dock-minimize-effect"):
+                self.assertIn(f'name="{key}"', text)
+            gg_dock = (dock / "golden-gate/modules/dock.js").read_text()
+            self.assertIn("dock-padding-px", gg_dock)
+            self.assertNotIn("'dock-padding'", gg_dock)
+            root = (dock / "extension.js").read_text()
+            tahoe = (dock / "tahoe-extension.js").read_text()
+            self.assertIn("GGDockModule", root)
+            self.assertIn("export default class Dash2DockLiteExt", tahoe)
+            if shutil.which("glib-compile-schemas"):
+                result = subprocess.run(["glib-compile-schemas", "--strict", str(schema.parent)],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_top_bar_skips_destroyed_items_when_turned_off(self):
         # Re-adding a destroyed item crashed GNOME Shell with signal 11.
@@ -1130,7 +1165,12 @@ class TestCompletePreset(unittest.TestCase):
                 cg.configure_tahoe_dock(dock, "3d-holographic", False)
             animator = (dock / "animator.js").read_text()
             self.assertIn("tiltDockIcon(renderer", animator)
-            self.assertIn("dockFinish('holographic'", (dock / "extension.js").read_text())
+            tahoe = (dock / "tahoe-extension.js").read_text()
+            root = (dock / "extension.js").read_text()
+            self.assertIn("dockFinish('holographic'", tahoe)
+            self.assertIn("GGDockModule", root)
+            self.assertIn("tahoe-extension.js", root)
+            self.assertIn("dock-padding-px", (dock / "golden-gate/modules/dock.js").read_text())
         # The tilt moves the pivot to the icon's centre; the placement must account for
         # it, or every icon sinks below the glass bar after the first hover.
         tilt = animator.index("tiltDockIcon(renderer")

@@ -587,7 +587,7 @@ def rounded_settings():
     }
 
 
-def blur_settings(config):
+def blur_settings(config, expanded=False):
     values = {}
     parser = configparser.ConfigParser(interpolation=None)
     parser.read(config)
@@ -596,8 +596,10 @@ def blur_settings(config):
         values[path + key] = RawVariant(parser["blur-my-shell"][key])
     for area in ("overview", "appfolder", "panel", "dash-to-dock", "applications", "screenshot",
                  "lockscreen", "window-list", "coverflow-alt-tab", "popup"):
-        values[path + area + "/blur"] = area in (
-            "overview", "appfolder", "panel", "applications", "popup")
+        # The expanded preset adds panel, window and popup glass; the default
+        # preset deliberately leaves those off.
+        values[path + area + "/blur"] = area in ("overview", "appfolder") or (
+            expanded and area in ("panel", "applications", "popup"))
     values[path + "appfolder/pipeline"] = "pipeline_liquid_glass"
     values[path + "overview/pipeline"] = "pipeline_liquid_glass"
     # Turning a surface's glass on in settings should give the liquid-glass look, not plain blur.
@@ -606,9 +608,10 @@ def blur_settings(config):
     return values
 
 
-def expand_dock(extension, appearance, replace_once):
-    shutil.copy2(appearance / "app-grid.svg", extension / "darwin-app-grid.svg")
-    path = extension / "modules/dock.js"
+def expand_dock(extension, appearance, replace_once, dock_path=None, extension_root=None):
+    root = extension_root or extension
+    shutil.copy2(appearance / "app-grid.svg", root / "darwin-app-grid.svg")
+    path = dock_path or extension / "modules/dock.js"
     replace_once(path, "const items = favCount + runningCount + rightCount;",
                  "const items = favCount + runningCount + rightCount + 1;")
     replace_once(path, "        for (const app of favs) {",
@@ -729,8 +732,8 @@ def stage_battery_percentage(extension, replace_once):
                  "this._wifiIcon = this._batteryIcon = this._darwinBatteryLabel = this._darwinBatteryBox = null;")
 
 
-def stage_golden_dock_interactions(extension, root, replace_once):
-    path = extension / "modules/dock.js"
+def stage_golden_dock_interactions(extension, root, replace_once, dock_path=None):
+    path = dock_path or extension / "modules/dock.js"
     # GNOME Shell 50 removed affectsInputRegion from addChrome and rejects it
     # ("Unrecognized parameter"), so the dock would fail to start. Chrome actors
     # are in the input region anyway.
