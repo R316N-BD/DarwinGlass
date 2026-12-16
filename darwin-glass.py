@@ -1816,6 +1816,12 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             values[SHELL + "extensions/global-menu/hide-workspace-indicator"] = False
             # macOS has no Activities button, so hide GNOME's.
             values[SHELL + "extensions/just-perfection/activities-button"] = False
+            # Golden Gate's top bar shows its own Wi-Fi/battery/spotlight/CC
+            # gear, so hide GNOME's native status menu, a11y and keyboard
+            # indicators that otherwise duplicate them on the right side.
+            values[SHELL + "extensions/just-perfection/quick-settings"] = False
+            values[SHELL + "extensions/just-perfection/accessibility-menu"] = False
+            values[SHELL + "extensions/just-perfection/keyboard-layout"] = False
             if extras.BLUR in additions:
                 values.update(extras.blur_settings(tahoe / "configs/extensions.dconf", expanded=args.expanded))
             if extras.GLASS_WIDGETS in additions:
