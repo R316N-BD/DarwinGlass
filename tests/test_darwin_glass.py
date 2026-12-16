@@ -1019,6 +1019,12 @@ class TestWindowMotion(unittest.TestCase):
         self.assertFalse(self.options("--full", "--no-wobbly").wobbly)
         self.assertFalse(self.options().genie)
 
+    def test_full_preset_includes_downloads_stack(self):
+        args = self.options("--full")
+        with mock.patch.object(cg, "run", return_value=""):
+            values = cg.settings(args, "Theme", "icon", Path("/tmp/wall.jpg"), tahoe_dock=True)
+        self.assertIn("Downloads", values[cg.TAHOE_DOCK_SETTINGS + "dock-stack-folders"])
+
     def test_genie_hands_off_from_golden_gate_to_magic_lamp(self):
         # Golden Gate's own genie would play on top of Magic Lamp when the backup dock runs.
         args = self.options("--full")
@@ -1061,6 +1067,7 @@ class TestDisplayAndDisableSafety(unittest.TestCase):
         self.assertIn("this.recreateAllDocks();\n        this.animate({ refresh: true });", text)
         # The root selects the backend; the Tahoe class keeps the upstream fixes.
         self.assertIn("import TahoeDock from './tahoe-extension.js'", root)
+        self.assertIn("import * as Main from 'resource:///org/gnome/shell/ui/main.js'", root)
         self.assertIn("GGDockModule", root)
         self.assertIn("dock-backend", root)
         # The old dock's bounce animation can outlive the rebuild; it must not fail.
@@ -1077,11 +1084,16 @@ class TestDisplayAndDisableSafety(unittest.TestCase):
             schema = dock / "schemas" / f"{cg.TAHOE_DOCK_SCHEMA}.gschema.xml"
             text = schema.read_text()
             for key in ("dock-padding-px", "dock-backend", "dock-icon-size",
-                        "dock-liquid-glass", "dock-minimize-effect"):
+                        "dock-liquid-glass", "dock-minimize-effect", "dock-recent-apps"):
                 self.assertIn(f'name="{key}"', text)
             gg_dock = (dock / "golden-gate/modules/dock.js").read_text()
             self.assertIn("dock-padding-px", gg_dock)
             self.assertNotIn("'dock-padding'", gg_dock)
+            self.assertIn("recentDockApps", gg_dock)
+            self.assertIn("dock-recent-apps", gg_dock)
+            self.assertTrue((dock / "golden-gate/modules/darwin-dock-recent-apps.js").is_file())
+            metadata = json.loads((dock / "metadata.json").read_text())
+            self.assertIn("51", metadata["shell-version"])
             root = (dock / "extension.js").read_text()
             tahoe = (dock / "tahoe-extension.js").read_text()
             self.assertIn("GGDockModule", root)
@@ -1090,6 +1102,60 @@ class TestDisplayAndDisableSafety(unittest.TestCase):
                 result = subprocess.run(["glib-compile-schemas", "--strict", str(schema.parent)],
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_unified_golden_gate_dock_stages_favorite_drag_and_drop(self):
+        with tempfile.TemporaryDirectory() as directory:
+            staged = Path(directory) / "dock.js"
+            shutil.copy2(ROOT / "vendor/golden-gate/core/extension/modules/dock.js", staged)
+            cg.extras.stage_golden_dock_interactions(staged.parent, ROOT, cg.replace_once, dock_path=staged)
+            text = staged.read_text()
+            self.assertTrue((staged.parent / "darwin-dock-favorites.js").is_file())
+        for expected in ("DND.makeDraggable", "handleDragOver(source, actor, x, y, time)",
+                         "acceptDrop(source, actor, x, y, time)", "favoriteDropPosition",
+                         "addFavoriteAtPos", "moveFavoriteToPos"):
+            self.assertIn(expected, text)
+
+    def test_golden_gate_app_click_restores_instead_of_minimizing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            staged = Path(directory) / "dock.js"
+            shutil.copy2(ROOT / "vendor/golden-gate/core/extension/modules/dock.js", staged)
+            cg.extras.stage_golden_dock_interactions(staged.parent, ROOT, cg.replace_once, dock_path=staged)
+            text = staged.read_text()
+            method = text.split("    _activateApp(app) {", 1)[1].split("    _applyBlur() {", 1)[0]
+        self.assertNotIn(".minimize()", method)
+        self.assertIn(".unminimize()", method)
+
+    def test_golden_gate_backend_receives_extension_path(self):
+        # The bundled dock uses core._extension.path for its app-grid icon.
+        root = cg.UNIFIED_DOCK_ROOT
+        self.assertIn("_extension: this,", root)
+        self.assertIn("settings: this.getSettings(DOCK_SCHEMA)", root)
+
+    def test_auto_backend_reads_gnome_shell_package_version(self):
+        root = cg.UNIFIED_DOCK_ROOT
+        self.assertIn('Config.PACKAGE_VERSION', root)
+        self.assertIn('>= 50', root)
+        self.assertNotIn('Shell.Version', root)
+
+    def test_runtime_backend_switch_has_enable_lifecycle(self):
+        # A settings callback gated on _enabled otherwise never runs: the
+        # Tahoe superclass does not maintain that field.
+        root = cg.UNIFIED_DOCK_ROOT
+        self.assertIn("this._enabled = true;", root)
+        self.assertIn("this._enabled = false;", root)
+
+    def test_unified_dock_genie_has_distinct_gobject_type(self):
+        # Both extensions import their own copy of minimizeEffects.js at Shell
+        # startup; an inferred GType name collides before the dock can load.
+        with tempfile.TemporaryDirectory() as directory:
+            dock = Path(directory) / "dock"
+            shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
+            with mock.patch.object(cg, "run"):
+                cg.configure_tahoe_dock(dock, "glass", False)
+            staged = (dock / "golden-gate/lib/minimizeEffects.js").read_text()
+            original = (ROOT / "vendor/golden-gate/core/extension/lib/minimizeEffects.js").read_text()
+        self.assertIn("GTypeName: 'DarwinGlassDockGenieEffect'", staged)
+        self.assertNotIn("GTypeName: 'DarwinGlassDockGenieEffect'", original)
 
     def test_top_bar_skips_destroyed_items_when_turned_off(self):
         # Re-adding a destroyed item crashed GNOME Shell with signal 11.

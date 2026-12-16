@@ -341,7 +341,9 @@ TAHOE_FIND_ICONS_SAFE = """    _findIcons() {
 """
 
 
-UNIFIED_DOCK_ROOT = '''import Shell from 'gi://Shell';
+UNIFIED_DOCK_ROOT = '''import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as Config from 'resource:///org/gnome/shell/misc/config.js';
+import Shell from 'gi://Shell';
 import TahoeDock from './tahoe-extension.js';
 import {GGDockModule} from './golden-gate/modules/dock.js';
 
@@ -349,6 +351,7 @@ const DOCK_SCHEMA = 'org.gnome.shell.extensions.darwin-glass-tahoe-dock';
 
 export default class DarwinGlassDockExtension extends TahoeDock {
     enable() {
+        this._enabled = false;
         this._backend = this._resolveBackend(this._getString('dock-backend', 'auto'));
         this._ggDock = null;
         Main.overview.d2dl = this;
@@ -359,9 +362,13 @@ export default class DarwinGlassDockExtension extends TahoeDock {
             super.enable();
         }
         this._connectSettings();
+        this._connectRecents();
+        this._enabled = true;
     }
 
     disable() {
+        this._enabled = false;
+        this._disconnectRecents();
         if (this._backend === 'golden-gate' && this._ggDock) {
             this._ggDock.disable();
             this._ggDock = null;
@@ -373,10 +380,49 @@ export default class DarwinGlassDockExtension extends TahoeDock {
         this._backend = null;
     }
 
+    // Keep the macOS-style recent-apps list warm on both backends; the Golden
+    // Gate dock shows up to three of these when it is active.
+    _connectRecents() {
+        this._appSystem = Shell.AppSystem.get_default();
+        this._recentsId = this._appSystem.connect('app-state-changed', (_system, app) => {
+            if (!this._enabled || !app || app.get_state() !== Shell.AppState.RUNNING)
+                return;
+            const id = app.get_id();
+            if (!id)
+                return;
+            try {
+                const recent = this._settings.get_strv('dock-recent-apps', []);
+                this._settings.set_strv('dock-recent-apps',
+                    [id, ...recent.filter(previous => previous !== id)].slice(0, 12));
+            } catch (_e) {}
+        });
+        this._recentsKeyId = this._settings.connect('changed::dock-recent-apps', () => {
+            if (this._enabled)
+                this._rebuildFromSettings();
+        });
+    }
+
+    _disconnectRecents() {
+        if (this._appSystem && this._recentsId) {
+            try { this._appSystem.disconnect(this._recentsId); } catch (_e) {}
+        }
+        if (this._settings && this._recentsKeyId) {
+            try { this._settings.disconnect(this._recentsKeyId); } catch (_e) {}
+        }
+        this._appSystem = null;
+        this._recentsId = null;
+        this._recentsKeyId = null;
+    }
+
     _resolveBackend(requested) {
         if (requested === 'golden-gate' || requested === 'tahoe')
             return requested;
-        return Shell.Version === 51 ? 'golden-gate' : 'tahoe';
+        return Number.parseInt(Config.PACKAGE_VERSION, 10) >= 50 ? 'golden-gate' : 'tahoe';
+    }
+
+    _rebuildFromSettings() {
+        if (this._backend === 'golden-gate' && this._ggDock?._box)
+            this._ggDock._rebuild();
     }
 
     _ggCore() {
@@ -384,6 +430,7 @@ export default class DarwinGlassDockExtension extends TahoeDock {
             settings: this.getSettings(DOCK_SCHEMA),
             logger: console,
             extension: this,
+            _extension: this,
             registry: {enabledModules: []},
         };
     }
@@ -479,9 +526,15 @@ def _merge_gg_dock_keys(tahoe_schema, gg_schema):
         summary = ET.SubElement(key, "summary")
         summary.text = "Dock backend"
         description = ET.SubElement(key, "description")
-        description.text = "Use the Tahoe dock, the Golden Gate dock, or choose automatically (Golden Gate on GNOME 51)."
+        description.text = "Use the Tahoe dock, the Golden Gate dock, or choose automatically (Golden Gate on GNOME 50–51)."
         schema.append(key)
         existing.add("dock-backend")
+    if "dock-recent-apps" not in existing:
+        key = ET.Element("key", {"name": "dock-recent-apps", "type": "as"})
+        ET.SubElement(key, "default").text = "[]"
+        ET.SubElement(key, "summary").text = "Recent dock apps"
+        ET.SubElement(key, "description").text = "Most recently opened non-favorite apps."
+        schema.append(key)
     tree.write(tahoe_schema, encoding="utf-8", xml_declaration=True)
 
 
@@ -500,6 +553,11 @@ def stage_unified_dock(extension, root, effect, reduced_motion, replace_once):
     (gg_dir / "modules").mkdir(parents=True, exist_ok=True)
     shutil.copy2(gg_source / "modules/dock.js", gg_dir / "modules/dock.js")
     shutil.copytree(gg_source / "lib", gg_dir / "lib", dirs_exist_ok=True)
+    # Golden Gate's standalone extension loads the same class in this Shell.
+    # Its inferred GType name collides with our vendored copy at import time,
+    # leaving the entire unified dock in ERROR before either backend can start.
+    replace_once(gg_dir / "lib/minimizeEffects.js", "GObject.registerClass(this);",
+                 "GObject.registerClass({GTypeName: 'DarwinGlassDockGenieEffect'}, this);")
     for notice in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         source = ROOT / "vendor/golden-gate" / notice
         if source.is_file():
@@ -520,6 +578,8 @@ def stage_unified_dock(extension, root, effect, reduced_motion, replace_once):
     )
     metadata = json.loads((extension / "metadata.json").read_text())
     metadata["name"] = "Darwin Glass Dock"
+    if "51" not in metadata.get("shell-version", []):
+        metadata["shell-version"].append("51")
     (extension / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     # Golden Gate's stylesheet defines .gg-dock-item/.gg-dock-icon. The Tahoe
     # dock loads this file, so adding it gives the Golden Gate backend the same
@@ -755,7 +815,7 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
             "dock-show-trash": True,
             "dock-show-minimized-windows": True,
             "dock-minimize-to-app-icon": False,
-            "dock-stack-folders": [],
+            "dock-stack-folders": ["Downloads"],
             "dock-stack-display": "grid",
             "dock-minimize-effect": "none" if gentle or getattr(args, "genie", False) else "genie",
             "dock-minimize-genie-effect": "genie" if getattr(args, "genie", False) else "scale",
@@ -766,6 +826,7 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
             "dock-minimize-scale-duration": 240.0,
             "hide-native-dash": False,
             "dock-backend": getattr(args, "dock", "auto"),
+            "dock-recent-apps": ["org.gnome.Calculator.desktop"],
         }.items()})
 
         # Keep the user's existing dock tweaks when upgrading or updating. The

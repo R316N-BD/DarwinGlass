@@ -742,11 +742,51 @@ def stage_golden_dock_interactions(extension, root, replace_once, dock_path=None
     replace_once(path, "addChrome(popup, {affectsInputRegion: true, trackFullscreen: true});",
                  "addChrome(popup, {trackFullscreen: true});")
     shutil.copy2(root / "integrations/dock-magnification.js", path.with_name("darwin-dock-magnification.js"))
+    shutil.copy2(root / "integrations/dock-recent-apps.js", path.with_name("darwin-dock-recent-apps.js"))
     replace_once(path, "import {GGMinimizeEffects} from '../lib/minimizeEffects.js';",
                  """import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
 import {PopupMenuManager} from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {dockMagnification} from './darwin-dock-magnification.js';
+import {recentDockApps} from './darwin-dock-recent-apps.js';
 import {GGMinimizeEffects} from '../lib/minimizeEffects.js';""")
+    replace_once(path, "        this._connect(this._appSystem, 'app-state-changed', () => {",
+                 "        this._connect(this._appSystem, 'app-state-changed', (_system, app) => {\n            this._recordRecentApp(app);")
+    replace_once(path, "        const pos = this._getString('dock-position', 'bottom');\n        const vertical = pos === 'left' || pos === 'right';\n        this._effectiveIconSize = this._computeEffectiveIconSize(favs.length, running.length, vertical);",
+                 "        const recent = this._recentApps(favs, running);\n        const pos = this._getString('dock-position', 'bottom');\n        const vertical = pos === 'left' || pos === 'right';\n        this._effectiveIconSize = this._computeEffectiveIconSize(favs.length, running.length + recent.length, vertical);")
+    replace_once(path, "        if (favs.length > 0 && running.length > 0)",
+                 "        if (favs.length > 0 && (running.length > 0 || recent.length > 0))")
+    replace_once(path, "        const rightItems = this._buildRightSection(vertical);\n        if (rightItems.length > 0 && (favs.length > 0 || running.length > 0))",
+                 """        if (running.length > 0 && recent.length > 0)
+            this._box.add_child(this._createSeparator(vertical));
+        for (const app of recent) {
+            const {btn, indicator} = this._createAppButton(app);
+            this._box.add_child(btn);
+            this._items.set(app.get_id(), {app, btn, indicator});
+        }
+
+        const rightItems = this._buildRightSection(vertical);
+        if (rightItems.length > 0 && (favs.length > 0 || running.length > 0 || recent.length > 0))""")
+    replace_once(path, "    _syncRunningApps() {", """    _recordRecentApp(app) {
+        if (!app || app.get_state() !== Shell.AppState.RUNNING)
+            return;
+        const id = app.get_id();
+        if (!id)
+            return;
+        const ids = this._getStrv('dock-recent-apps', []);
+        const updated = [id, ...ids.filter(previous => previous !== id)].slice(0, 12);
+        try { this._settings()?.set_strv('dock-recent-apps', updated); } catch (_e) {}
+    }
+
+    _recentApps(favs, running) {
+        const favorites = new Set(favs.map(app => app.get_id()));
+        const runningIds = new Set(running.map(app => app.get_id()));
+        return recentDockApps(this._getStrv('dock-recent-apps', []),
+            favorites, runningIds, id => this._appSystem.lookup_app(id));
+    }
+
+    _syncRunningApps() {""")
+    replace_once(path, "        const expected = [...favs, ...running].map(a => a.get_id());",
+                 "        const expected = [...favs, ...running, ...this._recentApps(favs, running)].map(a => a.get_id());")
     replace_once(path, "        this._box.destroy_all_children();",
                  "        this._darwinMagnifiedItems = null;\n        this._box.destroy_all_children();")
     replace_once(path, "        const [sx] = anchor.get_transformed_position();",
@@ -842,6 +882,116 @@ import {GGMinimizeEffects} from '../lib/minimizeEffects.js';""")
             return Clutter.EVENT_STOP;
         });
         btn.connect('destroy', () => menu?.destroy());""")
+    replace_once(path, """    _activateApp(app) {
+        if (!app)
+            return;
+        const windows = app.get_windows();
+        const focused = this._tracker.focus_app === app;
+        if (focused && windows.length > 0) {
+            // Simple toggle: minimize if focused (MVP behavior)
+            windows[0].minimize();
+            return;
+        }
+        if (windows.length > 0) {
+            Main.activateWindow(windows[0]);
+            return;
+        }
+        app.activate();
+    }""", """    _activateApp(app) {
+        if (!app)
+            return;
+        const windows = app.get_windows();
+        if (windows.length === 0) {
+            app.activate();
+            return;
+        }
+        // macOS Dock clicks activate an app; they do not minimize a focused
+        // window. Prefer the focused window, then a visible one, and restore a
+        // minimized window when every window of the app is minimized.
+        const focused = global.display.focus_window;
+        const win = windows.includes(focused) ? focused :
+            (windows.find(window => !window.minimized) ?? windows[0]);
+        if (win.minimized)
+            win.unminimize();
+        Main.activateWindow(win);
+    }""")
+    _stage_golden_favorite_drag(path, root, replace_once)
+
+
+def _stage_golden_favorite_drag(path, root, replace_once):
+    """Add GNOME Shell's native app drag protocol to the single dock actor."""
+    shutil.copy2(root / "integrations/dock-favorites.js", path.with_name("darwin-dock-favorites.js"))
+    replace_once(path, "import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';",
+                 """import * as AppDisplay from 'resource:///org/gnome/shell/ui/appDisplay.js';
+import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
+import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
+import {favoriteDropPosition} from './darwin-dock-favorites.js';""")
+    replace_once(path, "        this._container.set_child(this._box);",
+                 "        this._container.set_child(this._box);\n        this._box._delegate = this;")
+    replace_once(path, "        btn.connect('destroy', () => menu?.destroy());",
+                 """        btn.connect('destroy', () => menu?.destroy());
+        btn._delegate = {
+            app,
+            dock: this,
+            getDragActor: () => app.create_icon_texture(iconSize),
+            getDragActorSource: () => btn,
+        };
+        btn._draggable = DND.makeDraggable(btn, {timeoutThreshold: 200});
+        btn._draggable.connect('drag-begin', () => {
+            this._hideDashLabel(true);
+            this._resetMagnification();
+        });
+        btn.connect('destroy', () => {
+            btn._delegate = null;
+            btn._draggable = null;
+        });""")
+    replace_once(path, "    _createSeparator(vertical) {", """    _favoriteDragApp(source) {
+        if (source?.dock === this || source instanceof AppDisplay.AppIcon)
+            return source.app;
+        return null;
+    }
+
+    _favoriteDropPosition(x, y, app) {
+        const favs = this._appFavorites.getFavorites();
+        const vertical = ['left', 'right'].includes(this._getString('dock-position', 'bottom'));
+        const centers = favs.map(favorite => {
+            const allocation = this._items.get(favorite.get_id())?.btn?.get_allocation_box();
+            return allocation ? (vertical
+                ? (allocation.y1 + allocation.y2) / 2
+                : (allocation.x1 + allocation.x2) / 2) : NaN;
+        }).filter(Number.isFinite);
+        return favoriteDropPosition(centers, vertical ? y : x,
+            favs.findIndex(favorite => favorite.get_id() === app.get_id()));
+    }
+
+    handleDragOver(source, actor, x, y, time) {
+        const app = this._favoriteDragApp(source);
+        if (!app || app.is_window_backed() || !global.settings.is_writable('favorite-apps'))
+            return DND.DragMotionResult.NO_DROP;
+        return DND.DragMotionResult.MOVE_DROP;
+    }
+
+    acceptDrop(source, actor, x, y, time) {
+        const app = this._favoriteDragApp(source);
+        if (!app || app.is_window_backed() || !global.settings.is_writable('favorite-apps'))
+            return false;
+        const id = app.get_id();
+        const current = this._appFavorites.getFavorites();
+        const previous = current.findIndex(favorite => favorite.get_id() === id);
+        const target = this._favoriteDropPosition(x, y, app);
+        if (previous === target)
+            return true;
+        global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => {
+            if (previous >= 0)
+                this._appFavorites.moveFavoriteToPos(id, target);
+            else
+                this._appFavorites.addFavoriteAtPos(id, target);
+            return GLib.SOURCE_REMOVE;
+        });
+        return true;
+    }
+
+    _createSeparator(vertical) {""")
 
 
 def stage_tahoe_dock_effects(extension, root, effect, reduced_motion, replace_once):
