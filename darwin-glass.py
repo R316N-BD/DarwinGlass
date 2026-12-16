@@ -644,6 +644,73 @@ def replace_once(path, before, after):
     path.write_text(source_text.replace(before, after, 1))
 
 
+def _inject_widget_gtypes(text, prefix="DarwinGlassWidgets"):
+    """Give every GObject.registerClass in `text` an explicit GTypeName.
+
+    macos-control-center vendors the same LiquidGlass / DesktopWidget / widget
+    classes as our widgets extension; the module-path-derived GType names
+    collide and put that extension in ERROR. Inserting ``GTypeName`` into each
+    registration on our side lets both coexist.
+    """
+    out = []
+    i = 0
+    while True:
+        match = re.search(r"GObject\.registerClass\(", text[i:])
+        if not match:
+            out.append(text[i:])
+            break
+        start = i + match.end()
+        out.append(text[i:start])
+        depth = 0
+        j = start
+        seen_object = False
+        object_end = None
+        class_match = None
+        while j < len(text):
+            char = text[j]
+            if char in "({":
+                if char == "{" and depth == 0:
+                    seen_object = True
+                depth += 1
+            elif char in ")}":
+                depth -= 1
+                if seen_object and char == "}" and depth == 0:
+                    object_end = j + 1
+            elif char == "c" and text[j:j + 5] == "class" and depth == 0:
+                class_match = re.match(r"class\s+(\w+)\s+extends", text[j:])
+                if class_match:
+                    break
+            j += 1
+        if not class_match:
+            out.append(text[start:])
+            break
+        gtype = f"{prefix}{class_match.group(1)}"
+        if seen_object and object_end is not None:
+            object_start = text.find("{", start)
+            out.append(text[start:object_start + 1])
+            out.append(f"\n    GTypeName: '{gtype}',")
+            out.append(text[object_start + 1:object_end])
+            out.append(text[object_end:j])
+        else:
+            out.append(f"{{GTypeName: '{gtype}',}}, ")
+        out.append(text[j:j + class_match.end()])
+        i = j + class_match.end()
+    return "".join(out)
+
+
+def rename_widget_glass_gtypes(widgets_dir, _replace_once=None):
+    """Rename every GObject class in the Darwin Glass widgets extension.
+
+    Walks the staged extension tree and rewrites each ``*.js`` so every
+    ``GObject.registerClass`` gets a ``DarwinGlassWidgets*`` GTypeName. This
+    avoids collisions with the separately-vendored macos-control-center.
+    """
+    for js in widgets_dir.rglob("*.js"):
+        text = js.read_text()
+        if "GObject.registerClass" in text:
+            js.write_text(_inject_widget_gtypes(text))
+
+
 def integrate_panel(extension):
     path = extension / "modules/topbar.js"
     replace_once(path, "title: 'AirDrop',\n            subtitle: 'Everyone',",
@@ -1575,6 +1642,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             if extension_id == extras.ORBIT:
                 # Darwin Glass manages this actor and its cleanup.
                 replace_once(staging / extension_id / "extension.js", "        _applyMacKeyboardIcon();\n", "")
+            if extension_id == extras.GLASS_WIDGETS:
+                rename_widget_glass_gtypes(staging / extension_id, replace_once)
             staged_paths.append(staging / extension_id)
         if args.cursor:
             cursors = source("cursors", staging, args.sources)

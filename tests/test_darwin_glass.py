@@ -1157,6 +1157,30 @@ class TestDisplayAndDisableSafety(unittest.TestCase):
         self.assertIn("GTypeName: 'DarwinGlassDockGenieEffect'", staged)
         self.assertNotIn("GTypeName: 'DarwinGlassDockGenieEffect'", original)
 
+    def test_widgets_glass_has_distinct_gobject_types(self):
+        # macos-control-center vendors the same GObject classes as our widgets
+        # extension; the inferred GType names collide and put that extension in
+        # ERROR. Every registerClass on our side gets an explicit GTypeName.
+        with tempfile.TemporaryDirectory() as directory:
+            widgets = Path(directory) / cg.extras.GLASS_WIDGETS
+            shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.extras.GLASS_WIDGETS, widgets)
+            cg.rename_widget_glass_gtypes(widgets)
+            # Every registerClass in the staged tree now carries a GTypeName, and
+            # every staged .js is still valid JavaScript.
+            staged_files = [p for p in widgets.rglob("*.js")
+                             if "GObject.registerClass" in p.read_text()]
+            self.assertTrue(staged_files)
+            for js in staged_files:
+                self.assertIn("GTypeName: 'DarwinGlassWidgets", js.read_text())
+                if shutil.which("node"):
+                    result = subprocess.run(["node", "--check", str(js)],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, (js.name, result.stderr))
+            # The vendored source is untouched.
+            for js in (ROOT / "vendor/tahoe/extensions" / cg.extras.GLASS_WIDGETS).rglob("*.js"):
+                if "GObject.registerClass" in js.read_text():
+                    self.assertNotIn("DarwinGlassWidgets", js.read_text())
+
     def test_top_bar_skips_destroyed_items_when_turned_off(self):
         # Re-adding a destroyed item crashed GNOME Shell with signal 11.
         with tempfile.TemporaryDirectory() as directory:
