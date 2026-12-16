@@ -538,6 +538,88 @@ def _merge_gg_dock_keys(tahoe_schema, gg_schema):
     tree.write(tahoe_schema, encoding="utf-8", xml_declaration=True)
 
 
+def stage_dock_preferences(extension, replace_once):
+    """Add a macOS-style preferences page for the Golden Gate dock keys.
+
+    The Tahoe dock's preferences window only exposes Tahoe-schema keys, so the
+    Golden Gate backend's dock-backend / position / minimize-effect / liquid-glass
+    / icon-size / padding keys are invisible in the GUI. Build an Adwaita page
+    programmatically (no .ui XML) and wire it straight to GSettings.
+    """
+    prefs = extension / "prefs.js"
+    helper = """function _darwinDockPrefs(window, settings) {
+  const page = new Adw.PreferencesPage();
+  page.set_name('darwin-dock');
+  page.set_title('Darwin Glass Dock');
+  page.set_icon_name('preferences-system-symbolic');
+  const group = new Adw.PreferencesGroup();
+  group.set_title('macOS Dock');
+  group.set_description('Backend and behavior of the Darwin Glass dock.');
+  page.add(group);
+
+  const stringRow = (title, subtitle, key, options) => {
+    const row = new Adw.ActionRow();
+    row.set_title(title);
+    if (subtitle) row.set_subtitle(subtitle);
+    const drop = new Gtk.DropDown();
+    drop.set_valign(Gtk.Align.CENTER);
+    const list = new Gtk.StringList();
+    options.forEach(o => list.append(o));
+    drop.set_model(list);
+    drop.set_selected(Math.max(0, options.indexOf(settings.get_string(key))));
+    drop.connect('notify::selected', () => {
+      settings.set_string(key, options[drop.get_selected()]);
+    });
+    row.set_activatable_widget(drop);
+    row.add_child(drop);
+    return row;
+  };
+
+  const switchRow = (title, subtitle, key) => {
+    const row = new Adw.ActionRow();
+    row.set_title(title);
+    if (subtitle) row.set_subtitle(subtitle);
+    const sw = new Gtk.Switch();
+    sw.set_valign(Gtk.Align.CENTER);
+    sw.set_active(settings.get_boolean(key));
+    sw.connect('notify::active', () => settings.set_boolean(key, sw.get_active()));
+    row.set_activatable_widget(sw);
+    row.add_child(sw);
+    return row;
+  };
+
+  const scaleRow = (title, subtitle, key, min, max, step) => {
+    const row = new Adw.ActionRow();
+    row.set_title(title);
+    if (subtitle) row.set_subtitle(subtitle);
+    const scale = new Gtk.Scale({orientation: Gtk.Orientation.HORIZONTAL});
+    scale.set_valign(Gtk.Align.CENTER);
+    scale.set_hexpand(true);
+    scale.set_draw_value(false);
+    const adj = new Gtk.Adjustment({lower: min, upper: max, step_increment: step});
+    adj.set_value(settings.get_int(key));
+    scale.set_adjustment(adj);
+    scale.connect('value-changed', () => settings.set_int(key, Math.round(adj.get_value())));
+    row.add_child(scale);
+    return row;
+  };
+
+  group.add(stringRow('Dock backend', 'Automatic uses the Golden Gate dock on GNOME 50+.', 'dock-backend', ['auto', 'tahoe', 'golden-gate']));
+  group.add(stringRow('Position', 'Screen edge for the dock.', 'dock-position', ['bottom', 'left', 'right']));
+  group.add(stringRow('Minimize effect', 'Animation when a window minimizes to the dock.', 'dock-minimize-effect', ['genie', 'scale', 'none']));
+  group.add(switchRow('Liquid glass', 'Frosted-glass dock surface.', 'dock-liquid-glass'));
+  group.add(scaleRow('Icon size', 'Dock icon size in pixels.', 'dock-icon-size', 20, 96, 1));
+  group.add(scaleRow('Padding', 'Inner dock padding in pixels.', 'dock-padding-px', 0, 40, 1));
+
+  window.add(page);
+}
+
+"""
+    replace_once(prefs, "export default class Preferences", helper + "export default class Preferences")
+    replace_once(prefs, "this._settings = settings;",
+                 "this._settings = settings;\n    _darwinDockPrefs(window, settings);")
+
+
 def stage_unified_dock(extension, root, effect, reduced_motion, replace_once):
     """Turn the Tahoe dock extension into the one Darwin Glass dock.
 
@@ -613,6 +695,7 @@ def configure_tahoe_dock(extension, effect, reduced_motion):
     replace_once(extension / "extension.js", TAHOE_MONITORS_CHANGED, TAHOE_MONITORS_REBUILD)
     replace_once(extension / "dock.js", TAHOE_FIND_ICONS, TAHOE_FIND_ICONS_SAFE)
     extras.stage_tahoe_dock_effects(extension, ROOT, effect, reduced_motion, replace_once)
+    stage_dock_preferences(extension, replace_once)
     stage_unified_dock(extension, ROOT, effect, reduced_motion, replace_once)
 
 

@@ -1115,6 +1115,21 @@ class TestDisplayAndDisableSafety(unittest.TestCase):
                          "addFavoriteAtPos", "moveFavoriteToPos"):
             self.assertIn(expected, text)
 
+    def test_dock_preferences_page_is_staged(self):
+        # The Golden Gate dock keys are invisible in the Tahoe prefs window;
+        # staging adds a programmatic "Darwin Glass Dock" page wired to them.
+        with tempfile.TemporaryDirectory() as directory:
+            dock = Path(directory) / "dock"
+            shutil.copytree(ROOT / "vendor/tahoe/extensions" / cg.TAHOE_DOCK_SOURCE, dock)
+            with mock.patch.object(cg, "run"):
+                cg.configure_tahoe_dock(dock, "glass", False)
+            prefs = (dock / "prefs.js").read_text()
+        self.assertIn("function _darwinDockPrefs(window, settings)", prefs)
+        self.assertIn("_darwinDockPrefs(window, settings);", prefs)
+        for key in ("dock-backend", "dock-position", "dock-minimize-effect",
+                    "dock-liquid-glass", "dock-icon-size", "dock-padding-px"):
+            self.assertIn(f"'{key}'", prefs)
+
     def test_golden_gate_app_click_restores_instead_of_minimizing(self):
         with tempfile.TemporaryDirectory() as directory:
             staged = Path(directory) / "dock.js"
