@@ -55,7 +55,7 @@ class MacOSCCPanelTests(unittest.TestCase):
     def test_duplicate_panel_icons_are_hidden_and_cc_kept(self):
         values = cli.macos_cc_panel_values(opts(spotlight=False))
         base = "/org/gnome/shell/extensions/macos-control-center/"
-        self.assertEqual(values[base + "show-panel-control-center"], "true")
+        self.assertEqual(values[base + "show-panel-control-center"], "false")
         self.assertEqual(values[base + "show-panel-spotlight"], "true")
         for key in cli.MACOS_CC_DUPLICATE_PANEL_KEYS:
             self.assertEqual(values[base + key], "false")
@@ -64,7 +64,7 @@ class MacOSCCPanelTests(unittest.TestCase):
         values = cli.macos_cc_panel_values(opts(spotlight=True))
         base = "/org/gnome/shell/extensions/macos-control-center/"
         self.assertEqual(values[base + "show-panel-spotlight"], "false")
-        self.assertEqual(values[base + "show-panel-control-center"], "true")
+        self.assertEqual(values[base + "show-panel-control-center"], "false")
 
     def test_extension_lists_enable_cc_and_suspend_search_light(self):
         args = argparse.Namespace(spotlight=False, widgets=None, edge_glow=False,

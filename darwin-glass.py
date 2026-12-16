@@ -73,8 +73,10 @@ MACOS_CC_SETTINGS = (
     SHELL + "extensions/macos-control-center/widgets/",
 )
 # These extension defaults add status icons Darwin Glass already provides. Keep the
-# Control Center button; hide the rest unless the user deliberately re-enables them.
+# Golden Gate's top bar already shows a Control Center gear, so hide
+# macos-control-center's own button and the redundant status icons.
 MACOS_CC_DUPLICATE_PANEL_KEYS = (
+    "show-panel-control-center",
     "show-panel-wifi",
     "show-panel-bluetooth",
     "show-panel-battery",
@@ -1058,7 +1060,6 @@ def macos_cc_panel_values(args):
     """
     base = "/" + MACOS_CC_SCHEMA.replace(".", "/") + "/"
     values = {
-        base + "show-panel-control-center": "true",
         base + "show-panel-spotlight": "false" if bool(getattr(args, "spotlight", False)) else "true",
     }
     for key in MACOS_CC_DUPLICATE_PANEL_KEYS:
