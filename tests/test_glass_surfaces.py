@@ -31,14 +31,18 @@ class GlassSurfaceTests(unittest.TestCase):
         self.assertIn("Window glass", prefs.GLASS_SURFACES.values())
         self.assertIn("Menus and Quick Settings glass", prefs.GLASS_SURFACES.values())
 
-    def test_only_the_installed_dock_switch_is_shown(self):
-        keys = [*prefs.GLASS_SURFACES, *prefs.DOCK_GLASS.values()]
+    def test_only_the_unified_dock_switch_is_shown(self):
+        dock_key = prefs.DOCK_GLASS["tahoe"]
+        self.assertEqual(dock_key, prefs.DOCK_GLASS["golden-gate"])
+        keys = [*prefs.GLASS_SURFACES, dock_key]
         tahoe = snapshot("tahoe", keys).current
-        self.assertIn(prefs.DOCK_GLASS["tahoe"], tahoe)
-        self.assertNotIn(prefs.DOCK_GLASS["golden-gate"], tahoe)
         golden = snapshot("golden-gate", keys).current
-        self.assertIn(prefs.DOCK_GLASS["golden-gate"], golden)
-        self.assertNotIn(prefs.DOCK_GLASS["tahoe"], golden)
+        self.assertIn(dock_key, tahoe)
+        self.assertIn(dock_key, golden)
+        # Golden Gate's own dock switch is no longer installed; the unified
+        # dock extension owns the switch.
+        self.assertNotIn(prefs.GG + "shell-blur-dock", tahoe)
+        self.assertNotIn(prefs.GG + "shell-blur-dock", golden)
 
     def test_surface_switches_only_show_when_the_installer_recorded_them(self):
         current = snapshot("tahoe", []).current
@@ -54,6 +58,12 @@ class GlassSurfaceTests(unittest.TestCase):
         values = extras.blur_settings(ROOT / "vendor/tahoe/configs/extensions.dconf")
         for area in ("panel", "popup", "applications"):
             self.assertIs(values[prefs.BLUR + f"{area}/blur"], False)
+
+    def test_expanded_preset_enables_panel_window_and_popup_glass(self):
+        values = extras.blur_settings(ROOT / "vendor/tahoe/configs/extensions.dconf", expanded=True)
+        for area in ("panel", "popup", "applications"):
+            self.assertIs(values[prefs.BLUR + f"{area}/blur"], True)
+        self.assertIs(values[prefs.BLUR + "dash-to-dock/blur"], False)
 
 
 if __name__ == "__main__":

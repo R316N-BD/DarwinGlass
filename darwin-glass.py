@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from urllib.parse import unquote, urlsplit
 import uuid
 
@@ -72,8 +73,10 @@ MACOS_CC_SETTINGS = (
     SHELL + "extensions/macos-control-center/widgets/",
 )
 # These extension defaults add status icons Darwin Glass already provides. Keep the
-# Control Center button; hide the rest unless the user deliberately re-enables them.
+# Golden Gate's top bar already shows a Control Center gear, so hide
+# macos-control-center's own button and the redundant status icons.
 MACOS_CC_DUPLICATE_PANEL_KEYS = (
+    "show-panel-control-center",
     "show-panel-wifi",
     "show-panel-bluetooth",
     "show-panel-battery",
@@ -340,12 +343,345 @@ TAHOE_FIND_ICONS_SAFE = """    _findIcons() {
 """
 
 
+UNIFIED_DOCK_ROOT = '''import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as Config from 'resource:///org/gnome/shell/misc/config.js';
+import Shell from 'gi://Shell';
+import TahoeDock from './tahoe-extension.js';
+import {GGDockModule} from './golden-gate/modules/dock.js';
+
+const DOCK_SCHEMA = 'org.gnome.shell.extensions.darwin-glass-tahoe-dock';
+
+export default class DarwinGlassDockExtension extends TahoeDock {
+    enable() {
+        this._enabled = false;
+        this._backend = this._resolveBackend(this._getString('dock-backend', 'auto'));
+        this._ggDock = null;
+        Main.overview.d2dl = this;
+        if (this._backend === 'golden-gate') {
+            this._ggDock = new GGDockModule(this._ggCore());
+            this._ggDock.enable();
+        } else {
+            super.enable();
+        }
+        this._connectSettings();
+        this._connectRecents();
+        this._enabled = true;
+    }
+
+    disable() {
+        this._enabled = false;
+        this._disconnectRecents();
+        if (this._backend === 'golden-gate' && this._ggDock) {
+            this._ggDock.disable();
+            this._ggDock = null;
+        } else {
+            super.disable();
+        }
+        Main.overview.d2dl = null;
+        this._disconnectSettings();
+        this._backend = null;
+    }
+
+    // Keep the macOS-style recent-apps list warm on both backends; the Golden
+    // Gate dock shows up to three of these when it is active.
+    _connectRecents() {
+        this._appSystem = Shell.AppSystem.get_default();
+        this._recentsId = this._appSystem.connect('app-state-changed', (_system, app) => {
+            if (!this._enabled || !app || app.get_state() !== Shell.AppState.RUNNING)
+                return;
+            const id = app.get_id();
+            if (!id)
+                return;
+            try {
+                const recent = this._settings.get_strv('dock-recent-apps', []);
+                this._settings.set_strv('dock-recent-apps',
+                    [id, ...recent.filter(previous => previous !== id)].slice(0, 12));
+            } catch (_e) {}
+        });
+        this._recentsKeyId = this._settings.connect('changed::dock-recent-apps', () => {
+            if (this._enabled)
+                this._rebuildFromSettings();
+        });
+    }
+
+    _disconnectRecents() {
+        if (this._appSystem && this._recentsId) {
+            try { this._appSystem.disconnect(this._recentsId); } catch (_e) {}
+        }
+        if (this._settings && this._recentsKeyId) {
+            try { this._settings.disconnect(this._recentsKeyId); } catch (_e) {}
+        }
+        this._appSystem = null;
+        this._recentsId = null;
+        this._recentsKeyId = null;
+    }
+
+    _resolveBackend(requested) {
+        if (requested === 'golden-gate' || requested === 'tahoe')
+            return requested;
+        return Number.parseInt(Config.PACKAGE_VERSION, 10) >= 50 ? 'golden-gate' : 'tahoe';
+    }
+
+    _rebuildFromSettings() {
+        if (this._backend === 'golden-gate' && this._ggDock?._box)
+            this._ggDock._rebuild();
+    }
+
+    _ggCore() {
+        return {
+            settings: this.getSettings(DOCK_SCHEMA),
+            logger: console,
+            extension: this,
+            _extension: this,
+            registry: {enabledModules: []},
+        };
+    }
+
+    _connectSettings() {
+        this._settings = this.getSettings(DOCK_SCHEMA);
+        this._settingsId = this._settings.connect('changed::dock-backend', () => {
+            if (this._enabled)
+                this._switchBackend(this._getString('dock-backend', 'auto'));
+        });
+    }
+
+    _disconnectSettings() {
+        if (this._settings && this._settingsId) {
+            try { this._settings.disconnect(this._settingsId); } catch (_e) {}
+        }
+        this._settingsId = null;
+    }
+
+    _switchBackend(requested) {
+        const backend = this._resolveBackend(requested);
+        if (backend === this._backend)
+            return;
+        if (this._backend === 'golden-gate') {
+            this._ggDock?.disable();
+            this._ggDock = null;
+        }
+        if (this._backend === 'tahoe')
+            super.disable();
+        this._backend = backend;
+        if (backend === 'golden-gate') {
+            this._ggDock = new GGDockModule(this._ggCore());
+            this._ggDock.enable();
+        } else {
+            super.enable();
+        }
+    }
+
+    _getString(key, fallback) {
+        try { return this.getSettings(DOCK_SCHEMA).get_string(key) ?? fallback; }
+        catch (_e) { return fallback; }
+    }
+}
+'''
+
+
+def _merge_gg_dock_keys(tahoe_schema, gg_schema):
+    """Add the Golden Gate dock keys to the Tahoe dock schema.
+
+    Golden Gate's ``dock-padding`` is an int, while the Tahoe dock owns the
+    same-named key as a double. The Golden Gate dock module reads
+    ``dock-padding-px`` instead, so its padding can live next to the Tahoe
+    double without changing either dock's public schema.
+    """
+    tree = ET.parse(tahoe_schema)
+    root = tree.getroot()
+    # The file is a <schemalist> wrapping one <schema>; keys belong inside it.
+    schema = root.find("schema") if root.tag == "schemalist" else root
+    if schema is None:
+        schema = root
+    gg = ET.parse(gg_schema).getroot()
+    gg_schema = gg.find("schema") if gg.tag == "schemalist" else gg
+    if gg_schema is None:
+        gg_schema = gg
+    existing = {key.get("name") for key in schema.findall("key")}
+    for key in gg_schema.findall("key"):
+        name = key.get("name")
+        if not name:
+            continue
+        if not (name.startswith("dock-") or name == "hide-native-dash"):
+            continue
+        if name == "dock-padding":
+            key = ET.fromstring(ET.tostring(key))
+            key.set("name", "dock-padding-px")
+        if name in existing:
+            continue
+        schema.append(key)
+        existing.add(name)
+    if "dock-padding-px" not in existing:
+        key = ET.Element("key", {"name": "dock-padding-px", "type": "i"})
+        default = ET.SubElement(key, "default")
+        default.text = "10"
+        summary = ET.SubElement(key, "summary")
+        summary.text = "Golden Gate dock padding"
+        description = ET.SubElement(key, "description")
+        description.text = "Inner padding used by the Golden Gate dock inside Darwin Glass."
+        schema.append(key)
+        existing.add("dock-padding-px")
+    if "dock-backend" not in existing:
+        key = ET.Element("key", {"name": "dock-backend", "type": "s"})
+        default = ET.SubElement(key, "default")
+        default.text = "'auto'"
+        summary = ET.SubElement(key, "summary")
+        summary.text = "Dock backend"
+        description = ET.SubElement(key, "description")
+        description.text = "Use the Tahoe dock, the Golden Gate dock, or choose automatically (Golden Gate on GNOME 50–51)."
+        schema.append(key)
+        existing.add("dock-backend")
+    if "dock-recent-apps" not in existing:
+        key = ET.Element("key", {"name": "dock-recent-apps", "type": "as"})
+        ET.SubElement(key, "default").text = "[]"
+        ET.SubElement(key, "summary").text = "Recent dock apps"
+        ET.SubElement(key, "description").text = "Most recently opened non-favorite apps."
+        schema.append(key)
+    tree.write(tahoe_schema, encoding="utf-8", xml_declaration=True)
+
+
+def stage_dock_preferences(extension, replace_once):
+    """Add a macOS-style preferences page for the Golden Gate dock keys.
+
+    The Tahoe dock's preferences window only exposes Tahoe-schema keys, so the
+    Golden Gate backend's dock-backend / position / minimize-effect / liquid-glass
+    / icon-size / padding keys are invisible in the GUI. Build an Adwaita page
+    programmatically (no .ui XML) and wire it straight to GSettings.
+    """
+    prefs = extension / "prefs.js"
+    helper = """function _darwinDockPrefs(window, settings) {
+  const page = new Adw.PreferencesPage();
+  page.set_name('darwin-dock');
+  page.set_title('Darwin Glass Dock');
+  page.set_icon_name('preferences-system-symbolic');
+  const group = new Adw.PreferencesGroup();
+  group.set_title('macOS Dock');
+  group.set_description('Backend and behavior of the Darwin Glass dock.');
+  page.add(group);
+
+  const stringRow = (title, subtitle, key, options) => {
+    const row = new Adw.ActionRow();
+    row.set_title(title);
+    if (subtitle) row.set_subtitle(subtitle);
+    const drop = new Gtk.DropDown();
+    drop.set_valign(Gtk.Align.CENTER);
+    const list = new Gtk.StringList();
+    options.forEach(o => list.append(o));
+    drop.set_model(list);
+    drop.set_selected(Math.max(0, options.indexOf(settings.get_string(key))));
+    drop.connect('notify::selected', () => {
+      settings.set_string(key, options[drop.get_selected()]);
+    });
+    row.set_activatable_widget(drop);
+    row.add_child(drop);
+    return row;
+  };
+
+  const switchRow = (title, subtitle, key) => {
+    const row = new Adw.ActionRow();
+    row.set_title(title);
+    if (subtitle) row.set_subtitle(subtitle);
+    const sw = new Gtk.Switch();
+    sw.set_valign(Gtk.Align.CENTER);
+    sw.set_active(settings.get_boolean(key));
+    sw.connect('notify::active', () => settings.set_boolean(key, sw.get_active()));
+    row.set_activatable_widget(sw);
+    row.add_child(sw);
+    return row;
+  };
+
+  const scaleRow = (title, subtitle, key, min, max, step) => {
+    const row = new Adw.ActionRow();
+    row.set_title(title);
+    if (subtitle) row.set_subtitle(subtitle);
+    const scale = new Gtk.Scale({orientation: Gtk.Orientation.HORIZONTAL});
+    scale.set_valign(Gtk.Align.CENTER);
+    scale.set_hexpand(true);
+    scale.set_draw_value(false);
+    const adj = new Gtk.Adjustment({lower: min, upper: max, step_increment: step});
+    adj.set_value(settings.get_int(key));
+    scale.set_adjustment(adj);
+    scale.connect('value-changed', () => settings.set_int(key, Math.round(adj.get_value())));
+    row.add_child(scale);
+    return row;
+  };
+
+  group.add(stringRow('Dock backend', 'Automatic uses the Golden Gate dock on GNOME 50+.', 'dock-backend', ['auto', 'tahoe', 'golden-gate']));
+  group.add(stringRow('Position', 'Screen edge for the dock.', 'dock-position', ['bottom', 'left', 'right']));
+  group.add(stringRow('Minimize effect', 'Animation when a window minimizes to the dock.', 'dock-minimize-effect', ['genie', 'scale', 'none']));
+  group.add(switchRow('Liquid glass', 'Frosted-glass dock surface.', 'dock-liquid-glass'));
+  group.add(scaleRow('Icon size', 'Dock icon size in pixels.', 'dock-icon-size', 20, 96, 1));
+  group.add(scaleRow('Padding', 'Inner dock padding in pixels.', 'dock-padding-px', 0, 40, 1));
+
+  window.add(page);
+}
+
+"""
+    replace_once(prefs, "export default class Preferences", helper + "export default class Preferences")
+    replace_once(prefs, "this._settings = settings;",
+                 "this._settings = settings;\n    _darwinDockPrefs(window, settings);")
+
+
+def stage_unified_dock(extension, root, effect, reduced_motion, replace_once):
+    """Turn the Tahoe dock extension into the one Darwin Glass dock.
+
+    The Tahoe dock keeps its UUID, schema and preferences. Golden Gate's dock
+    module is added beside it, plus a small root class that selects the
+    backend. Golden Gate's topbar/Quick Settings extension stays installed
+    separately with its dock module disabled.
+    """
+    # The Tahoe class keeps its own file; the platform loads the root below.
+    shutil.move(extension / "extension.js", extension / "tahoe-extension.js")
+    gg_source = ROOT / "vendor/golden-gate/core/extension"
+    gg_dir = extension / "golden-gate"
+    (gg_dir / "modules").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(gg_source / "modules/dock.js", gg_dir / "modules/dock.js")
+    shutil.copytree(gg_source / "lib", gg_dir / "lib", dirs_exist_ok=True)
+    # Golden Gate's standalone extension loads the same class in this Shell.
+    # Its inferred GType name collides with our vendored copy at import time,
+    # leaving the entire unified dock in ERROR before either backend can start.
+    replace_once(gg_dir / "lib/minimizeEffects.js", "GObject.registerClass(this);",
+                 "GObject.registerClass({GTypeName: 'DarwinGlassDockGenieEffect'}, this);")
+    for notice in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+        source = ROOT / "vendor/golden-gate" / notice
+        if source.is_file():
+            shutil.copy2(source, gg_dir / notice)
+    gg_dock = gg_dir / "modules/dock.js"
+    source = gg_dock.read_text()
+    if source.count("'dock-padding'") < 5:
+        raise RuntimeError("Golden Gate dock padding keys changed upstream.")
+    gg_dock.write_text(source.replace("'dock-padding'", "'dock-padding-px'"))
+    extras.stage_golden_dock_interactions(extension, root, replace_once, dock_path=gg_dock)
+    extras.expand_dock(extension, root / "appearance", replace_once,
+                       dock_path=gg_dock, extension_root=extension)
+    (extension / "extension.js").write_text(UNIFIED_DOCK_ROOT)
+    _merge_gg_dock_keys(
+        extension / "schemas" / f"{TAHOE_DOCK_SCHEMA}.gschema.xml",
+        ROOT / "vendor/golden-gate/core/extension/schemas/"
+        "org.gnome.shell.extensions.golden-gate-gnome.gschema.xml",
+    )
+    metadata = json.loads((extension / "metadata.json").read_text())
+    metadata["name"] = "Darwin Glass Dock"
+    if "51" not in metadata.get("shell-version", []):
+        metadata["shell-version"].append("51")
+    (extension / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    # Golden Gate's stylesheet defines .gg-dock-item/.gg-dock-icon. The Tahoe
+    # dock loads this file, so adding it gives the Golden Gate backend the same
+    # base styles as the separate Golden Gate extension did.
+    stylesheet = extension / "stylesheet.css"
+    gg_stylesheet = gg_source / "stylesheet.css"
+    if stylesheet.is_file() and gg_stylesheet.is_file():
+        text = stylesheet.read_text()
+        if ".gg-dock-item" not in text:
+            stylesheet.write_text(text + "\n/* Darwin Glass Golden Gate dock */\n" + gg_stylesheet.read_text())
+
+
 def configure_tahoe_dock(extension, effect, reduced_motion):
     meta = extension / "metadata.json"
     values = json.loads(meta.read_text())
     values.pop("_generated", None)
     values.update({
-        "uuid": TAHOE_DOCK, "name": "Darwin Glass Tahoe Dock",
+        "uuid": TAHOE_DOCK, "name": "Darwin Glass Dock",
         "schema-id": TAHOE_DOCK_SCHEMA, "settings-schema": TAHOE_DOCK_SCHEMA,
     })
     meta.write_text(json.dumps(values, indent=2) + "\n")
@@ -361,6 +697,8 @@ def configure_tahoe_dock(extension, effect, reduced_motion):
     replace_once(extension / "extension.js", TAHOE_MONITORS_CHANGED, TAHOE_MONITORS_REBUILD)
     replace_once(extension / "dock.js", TAHOE_FIND_ICONS, TAHOE_FIND_ICONS_SAFE)
     extras.stage_tahoe_dock_effects(extension, ROOT, effect, reduced_motion, replace_once)
+    stage_dock_preferences(extension, replace_once)
+    stage_unified_dock(extension, ROOT, effect, reduced_motion, replace_once)
 
 
 def build_user_themes(checkout, target):
@@ -389,6 +727,73 @@ def replace_once(path, before, after):
     if source_text.count(before) != 1:
         raise RuntimeError(f"Unexpected upstream code in {path.name}.")
     path.write_text(source_text.replace(before, after, 1))
+
+
+def _inject_widget_gtypes(text, prefix="DarwinGlassWidgets"):
+    """Give every GObject.registerClass in `text` an explicit GTypeName.
+
+    macos-control-center vendors the same LiquidGlass / DesktopWidget / widget
+    classes as our widgets extension; the module-path-derived GType names
+    collide and put that extension in ERROR. Inserting ``GTypeName`` into each
+    registration on our side lets both coexist.
+    """
+    out = []
+    i = 0
+    while True:
+        match = re.search(r"GObject\.registerClass\(", text[i:])
+        if not match:
+            out.append(text[i:])
+            break
+        start = i + match.end()
+        out.append(text[i:start])
+        depth = 0
+        j = start
+        seen_object = False
+        object_end = None
+        class_match = None
+        while j < len(text):
+            char = text[j]
+            if char in "({":
+                if char == "{" and depth == 0:
+                    seen_object = True
+                depth += 1
+            elif char in ")}":
+                depth -= 1
+                if seen_object and char == "}" and depth == 0:
+                    object_end = j + 1
+            elif char == "c" and text[j:j + 5] == "class" and depth == 0:
+                class_match = re.match(r"class\s+(\w+)\s+extends", text[j:])
+                if class_match:
+                    break
+            j += 1
+        if not class_match:
+            out.append(text[start:])
+            break
+        gtype = f"{prefix}{class_match.group(1)}"
+        if seen_object and object_end is not None:
+            object_start = text.find("{", start)
+            out.append(text[start:object_start + 1])
+            out.append(f"\n    GTypeName: '{gtype}',")
+            out.append(text[object_start + 1:object_end])
+            out.append(text[object_end:j])
+        else:
+            out.append(f"{{GTypeName: '{gtype}',}}, ")
+        out.append(text[j:j + class_match.end()])
+        i = j + class_match.end()
+    return "".join(out)
+
+
+def rename_widget_glass_gtypes(widgets_dir, _replace_once=None):
+    """Rename every GObject class in the Darwin Glass widgets extension.
+
+    Walks the staged extension tree and rewrites each ``*.js`` so every
+    ``GObject.registerClass`` gets a ``DarwinGlassWidgets*`` GTypeName. This
+    avoids collisions with the separately-vendored macos-control-center.
+    """
+    for js in widgets_dir.rglob("*.js"):
+        text = js.read_text()
+        if "GObject.registerClass" in text:
+            js.write_text(_inject_widget_gtypes(text))
 
 
 def integrate_panel(extension):
@@ -477,7 +882,7 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
         "dock-edge-margin": 14,
         "dock-radius": 22,
         "dock-magnification": 1.0 if gentle else 1.45,
-        "dock-dodge": False,
+        "dock-dodge": True,
         "dock-autohide": False,
         "dock-indicator-style": "dot",
         "dock-liquid-glass": True,
@@ -533,6 +938,110 @@ def settings(args, theme, icon, wallpaper, tahoe_dock=False):
             "lamp-app-animation": not gentle,
             "customize-topbar": False,
         }.items()})
+        # The Golden Gate backend is part of this same dock extension. Its
+        # settings live in this schema (dock-padding was renamed dock-padding-px
+        # because the Tahoe dock owns that key as a double), and the backend is
+        # selectable at runtime/auto without installing Golden Gate's dock twice.
+        values.update({TAHOE_DOCK_SETTINGS + key: value for key, value in {
+            "dock-icon-size": 48,
+            "dock-spacing": 6,
+            "dock-padding-px": 6,
+            "dock-edge-margin": 14,
+            "dock-radius": 22,
+            "dock-magnification": 1.0 if gentle else 1.45,
+            "dock-dodge": True,
+            "dock-autohide": False,
+            "dock-autohide-speed": 0.25,
+            "dock-indicator-style": "dot",
+            "dock-running-indicator": True,
+            "dock-liquid-glass": True,
+            "dock-liquid-glass-color": extras.ACCENTS[args.accent][2 if args.light else 1],
+            "dock-liquid-glass-alpha": dock_opacity,
+            "dock-liquid-glass-highlight": 0.38 if gentle else 0.60,
+            "dock-liquid-glass-bounce": not gentle,
+            "dock-blur-sigma": 0 if gentle else 16,
+            "dock-launch-animation": not gentle,
+            "dock-launch-scale": 1.35,
+            "dock-launch-bounce": 0.55,
+            "dock-launch-duration": 260,
+            "dock-show-trash": True,
+            "dock-show-minimized-windows": True,
+            "dock-minimize-to-app-icon": False,
+            "dock-stack-folders": ["Downloads"],
+            "dock-stack-display": "grid",
+            "dock-minimize-effect": "none" if gentle or getattr(args, "genie", False) else "genie",
+            "dock-minimize-genie-effect": "genie" if getattr(args, "genie", False) else "scale",
+            "dock-minimize-genie-duration": 430.0,
+            "dock-minimize-genie-x-tiles": 4.0,
+            "dock-minimize-genie-y-tiles": 4.0,
+            "dock-minimize-genie-split": 1.0,
+            "dock-minimize-scale-duration": 240.0,
+            "hide-native-dash": False,
+            "dock-backend": getattr(args, "dock", "auto"),
+            "dock-recent-apps": ["org.gnome.Calculator.desktop"],
+        }.items()})
+
+        # Keep the user's existing dock tweaks when upgrading or updating. The
+        # new choices (palette, reduced motion, genie, backend) stay in control
+        # of the appearance/effect keys; icon sizes, padding, labels, stacks and
+        # positions keep their previous values.
+        def preserve(old_prefix, mapping):
+            for old_key, new_key in mapping.items():
+                old = read_key(old_prefix + old_key)
+                if old is not None:
+                    values[TAHOE_DOCK_SETTINGS + new_key] = old
+
+        preserve(TAHOE_DOCK_SETTINGS, {
+            "icon-size": "icon-size",
+            "icon-spacing": "icon-spacing",
+            "border-radius": "border-radius",
+            "dock-padding": "dock-padding",
+            "dock-location": "dock-location",
+            "panel-mode": "panel-mode",
+            "autohide-dash": "autohide-dash",
+            "autohide-dodge": "autohide-dodge",
+            "apps-icon": "apps-icon",
+            "apps-icon-front": "apps-icon-front",
+            "trash-icon": "trash-icon",
+            "downloads-icon": "downloads-icon",
+            "hide-labels": "hide-labels",
+            "customize-label": "customize-label",
+            "label-border-radius": "label-border-radius",
+            "label-border-thickness": "label-border-thickness",
+            "running-indicator-style": "running-indicator-style",
+            "edge-distance": "edge-distance",
+        })
+        preserve(GG_SETTINGS, {
+            "dock-padding": "dock-padding-px",
+            "dock-icon-size": "dock-icon-size",
+            "dock-spacing": "dock-spacing",
+            "dock-edge-margin": "dock-edge-margin",
+            "dock-radius": "dock-radius",
+            "dock-dodge": "dock-dodge",
+            "dock-autohide": "dock-autohide",
+            "dock-autohide-speed": "dock-autohide-speed",
+            "dock-indicator-style": "dock-indicator-style",
+            "dock-running-indicator": "dock-running-indicator",
+            "dock-liquid-glass-color": "dock-liquid-glass-color",
+            "dock-liquid-glass-alpha": "dock-liquid-glass-alpha",
+            "dock-liquid-glass-highlight": "dock-liquid-glass-highlight",
+            "dock-launch-scale": "dock-launch-scale",
+            "dock-launch-bounce": "dock-launch-bounce",
+            "dock-launch-duration": "dock-launch-duration",
+            "dock-show-trash": "dock-show-trash",
+            "dock-show-minimized-windows": "dock-show-minimized-windows",
+            "dock-minimize-to-app-icon": "dock-minimize-to-app-icon",
+            "dock-stack-folders": "dock-stack-folders",
+            "dock-stack-display": "dock-stack-display",
+            "dock-minimize-genie-duration": "dock-minimize-genie-duration",
+            "dock-minimize-genie-x-tiles": "dock-minimize-genie-x-tiles",
+            "dock-minimize-genie-y-tiles": "dock-minimize-genie-y-tiles",
+            "dock-minimize-genie-split": "dock-minimize-genie-split",
+            "dock-minimize-scale-duration": "dock-minimize-scale-duration",
+            "hide-native-dash": "hide-native-dash",
+            "dock-opacity": "dock-opacity",
+            "dock-brightness": "dock-brightness",
+        })
     if args.spotlight:
         values[SHELL + "extensions/spotlight/theme-preference"] = "default"
     if args.widgets:
@@ -549,9 +1058,8 @@ def macos_cc_panel_values(args):
     Keep the CC button and (when Tahoe Spotlight is off) the extension's
     Spotlight; leave everything else to the extension's preferences.
     """
-    base = MACOS_CC_SCHEMA.replace(".", "/") + "/"
+    base = "/" + MACOS_CC_SCHEMA.replace(".", "/") + "/"
     values = {
-        base + "show-panel-control-center": "true",
         base + "show-panel-spotlight": "false" if bool(getattr(args, "spotlight", False)) else "true",
     }
     for key in MACOS_CC_DUPLICATE_PANEL_KEYS:
@@ -938,11 +1446,15 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
     additions = [extras.LOCK]
     reuse = []
     search_dirs = extras.extension_dirs(DATA)
-    tahoe_dock = args.dock != "golden-gate" and shell_version in {"48", "49", "50"}
-    if tahoe_dock:
-        additions.append(TAHOE_DOCK)
-    if args.dock != "golden-gate" and not tahoe_dock:
-        print("Using the Golden Gate dock because the Tahoe dock is unavailable for this GNOME session.")
+    # The Tahoe dock extension is the one Darwin Glass dock extension. Its
+    # backend is selected at runtime (auto/tahoe/golden-gate), so Golden Gate's
+    # dock module is never installed as a second, competing dock.
+    tahoe_dock = True
+    if args.dock == "golden-gate":
+        print("Using the Darwin Glass Dock with the Golden Gate backend.")
+    else:
+        print("Using the Darwin Glass Dock with automatic backend selection.")
+    additions.append(TAHOE_DOCK)
     if args.tray:
         existing = extras.compatible_extension(search_dirs, extras.TRAY_EXTENSIONS, shell_version)
         if existing:
@@ -1214,6 +1726,8 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             if extension_id == extras.ORBIT:
                 # Darwin Glass manages this actor and its cleanup.
                 replace_once(staging / extension_id / "extension.js", "        _applyMacKeyboardIcon();\n", "")
+            if extension_id == extras.GLASS_WIDGETS:
+                rename_widget_glass_gtypes(staging / extension_id, replace_once)
             staged_paths.append(staging / extension_id)
         if args.cursor:
             cursors = source("cursors", staging, args.sources)
@@ -1302,8 +1816,14 @@ def apply_desktop(args, shell_version, install_greeter, old_files):
             values[SHELL + "extensions/global-menu/hide-workspace-indicator"] = False
             # macOS has no Activities button, so hide GNOME's.
             values[SHELL + "extensions/just-perfection/activities-button"] = False
+            # Golden Gate's top bar shows its own Wi-Fi/battery/spotlight/CC
+            # gear, so hide GNOME's native status menu, a11y and keyboard
+            # indicators that otherwise duplicate them on the right side.
+            values[SHELL + "extensions/just-perfection/quick-settings"] = False
+            values[SHELL + "extensions/just-perfection/accessibility-menu"] = False
+            values[SHELL + "extensions/just-perfection/keyboard-layout"] = False
             if extras.BLUR in additions:
-                values.update(extras.blur_settings(tahoe / "configs/extensions.dconf"))
+                values.update(extras.blur_settings(tahoe / "configs/extensions.dconf", expanded=args.expanded))
             if extras.GLASS_WIDGETS in additions:
                 schema = staging / extras.GLASS_WIDGETS / "schemas" / "org.gnome.shell.extensions.liquidglass-widgets.gschema.xml"
                 values.update(extras.widget_settings(schema, getattr(args, "weather", None)))

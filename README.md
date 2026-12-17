@@ -143,7 +143,7 @@ The installer fetches theme components from pinned revisions. Standard and Expan
 | `--reduced-motion` | Reduce dock and panel blur, turn off dock magnification and bounce, and use GNOME’s minimize behavior. Also turns off the genie and wobbly windows. |
 | `--genie` / `--no-genie` | Minimized windows pour into their dock icon (Magic Lamp). On in Full. |
 | `--wobbly` / `--no-wobbly` | Windows wobble like jelly while you drag them (Compiz windows effect, GNOME 49–51). This one comes from Compiz on Linux, not macOS. On in Full. |
-| `--dock auto` or `--dock golden-gate` | Automatic uses the Tahoe dock on GNOME 48–50 and switches to Golden Gate if the Tahoe dock fails to render. On GNOME 51 it installs Golden Gate. |
+| `--dock auto` or `--dock golden-gate` | One Darwin Glass Dock extension contains both backends. Automatic uses Tahoe on GNOME 48–49 and the Golden Gate dock with Darwin Glass magnification and app menus on GNOME 50–51. `--dock golden-gate` forces that backend. Golden Gate's separate top-bar/Quick Settings extension keeps its dock module disabled, so only one dock is visible. |
 | `--effect 3d-holographic`, `glass`, `tilt`, or `holographic` | 3D Holographic (the default) combines iridescent edges with beveled depth and pointer-responsive tilt. Glass uses a soft edge glow, Tilt adds the depth and tilt alone, and Holographic the iridescent edges alone. |
 | `--palette iphone`, `ubuntu`, or `cyber` | Choose Tahoe blue, aubergine and orange, or midnight tones and phosphor green. The palette applies to Darwin Glass surfaces, themed apps, the included wallpaper, and the greeter when installed. The default is `iphone`. |
 | `--keep-wallpaper` | Keep the current desktop background and picture mode. The lock screen still uses the selected palette's wallpaper. |
@@ -229,7 +229,7 @@ python3 darwin-glass.py install --expanded --spotlight --widgets both --accent o
 | Firefox | Adds a compact Darwin Glass toolbar, rounded address bar, and light and dark tab styling. If a single default Firefox profile is found, it is selected automatically. Pass `--firefox-profile` for a specific regular, Snap, or Flatpak profile. Firefox shows the change after restart. |
 | GTK4 and libadwaita | Uses upstream MacTahoe with the chosen Darwin Glass accent. The installer adds managed imports to the user's GTK configuration. `--controls standard` switches the GTK4 header buttons to a neutral appearance. |
 | Typography | Applies Inter when available and makes JetBrains Mono available for manual selection. On Ubuntu the packages are `fonts-inter` and `fonts-jetbrains-mono`. |
-| Dock and app grid | The Tahoe dock includes the Darwin Glass Show Applications icon. Expanded orders common installed apps first in GNOME's app grid. |
+| Dock and app grid | The dock extension includes the Darwin Glass Show Applications icon. Expanded orders common installed apps first in GNOME's app grid. |
 | Snap and AppImage icons | Applies per-user overrides for detected Obsidian, GitHub Desktop, Wireshark, Liner, and LibreOffice entries that have matching icons. AppImages need an existing desktop entry. |
 | Lock screen | Styles the native GNOME lock-screen clock and surfaces with Darwin Glass colors. GNOME handles unlocking. |
 | Terminal | Sets 78% opacity for the current Ptyxis profile or a GNOME Terminal build that exposes background transparency. Open the terminal once so it has a profile. |
@@ -323,7 +323,7 @@ sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0
 /usr/bin/python3 darwin-glass.py settings
 ```
 
-With the Golden Gate dock, use **Glass opacity** to move the dock and top panel together from clear to tinted. The individual opacity and blur controls let you tune each surface. You can also adjust Golden Gate's dock tint, icon size, and launch animation, and toggle each installed widget. Use the **Darwin Glass Tahoe Dock** extension preferences for the Tahoe dock.
+With either backend, use **Glass opacity** to move the dock and top panel together from clear to tinted. The individual opacity and blur controls let you tune each surface. You can also adjust the dock's tint, icon size, and launch animation, and toggle each installed widget. The unified dock extension's schema holds both backends' keys; use the Darwin Glass Settings app for the shared controls.
 
 - **Apply** writes the selected GNOME settings while the desktop is running.
 - **Revert** discards the current draft.
@@ -406,7 +406,7 @@ Darwin Glass is licensed under the GNU General Public License v3.0 (see `LICENSE
 | `darwin-glass.py` | The installer and every command (`install`, `remove`, `status`, `doctor`, `diagnose`, `gui`, `guide`, `settings`…) |
 | `system/` | Ubuntu sign-in screen (`darwin-greeter.py`) and boot splash (`darwin-splash.py`); they need sudo |
 | `lib/` | Installer modules: window, guide, settings, palettes, extension checks, diagnostics, updates |
-| `extensions/` | Darwin Glass's own GNOME Shell extensions (widgets, effects, lock screen, Tahoe dock) |
+| `extensions/` | Darwin Glass's own GNOME Shell extensions (widgets, effects, lock screen). The dock is built from the pinned Tahoe and Golden Gate sources and installed as one extension. |
 | `integrations/` | Code Darwin Glass adds to the bundled extensions |
 | `appearance/` | CSS for GTK4, Firefox, Quick Settings, finishes and the sign-in screen |
 | `assets/`, `fonts/`, `previews/` | Wallpapers, icons, fonts and README images |
