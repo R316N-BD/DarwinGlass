@@ -1395,7 +1395,7 @@ def expand_panel(extension, replace_once):
                 inputBox.add_child(this._darwinInput);
             }
             const leftOrder = [system, appLabel, ...(orbit.length ? orbit : menuBar)].filter(Boolean);
-            const rightOrder = [wifi, battery, search, keyboard?.container, quickSettings, dateMenu]""")
+            const rightOrder = [wifi, battery, search, keyboard?.container, dateMenu]""")
     replace_once(path, """    _destroyActors() {
         const panel = Main.panel;""",
                  """    _destroyActors() {
@@ -1457,8 +1457,8 @@ def stage_tahoe_gtk3(source, target, theme, license_file):
 
 def keep_panel_tray(extension, replace_once, expanded):
     path = extension / "modules/topbar.js"
-    order = "wifi, battery, search, keyboard?.container, quickSettings, dateMenu" if expanded else (
-        "wifi, battery, search, quickSettings, dateMenu"
+    order = "wifi, battery, search, keyboard?.container, dateMenu" if expanded else (
+        "wifi, battery, search, dateMenu"
     )
     replace_once(path, f"            const rightOrder = [{order}]",
                  f"""            const tray = Object.entries(panel.statusArea ?? {{}})
