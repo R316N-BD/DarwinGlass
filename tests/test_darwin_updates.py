@@ -78,6 +78,11 @@ class UpdateCheckTests(unittest.TestCase):
             self.assertEqual(updates.check(self.copy), 2)
         self.assertIn("Could not reach GitHub", out.getvalue())
 
+    def test_update_available_is_a_successful_systemd_check(self):
+        service = updates.unit_files(Path("/opt/dg"), "/usr/bin/python3")["darwin-glass-update.service"]
+        self.assertIn("SuccessExitStatus=1", service.splitlines())
+        self.assertNotIn("SuccessExitStatus=1 2", service.splitlines())
+
     def test_unit_files_run_the_check_and_never_install(self):
         files = updates.unit_files(Path("/opt/dg"), "/usr/bin/python3")
         service = files["darwin-glass-update.service"]
