@@ -56,6 +56,8 @@ def unit_files(root, python):
     service = (
         "[Unit]\nDescription=Check for Darwin Glass updates (never installs them)\n\n"
         "[Service]\nType=oneshot\n"
+        # The CLI returns 1 for an available update; that is a successful check.
+        "SuccessExitStatus=1\n"
         f"WorkingDirectory={root}\n"
         f"ExecStart={python} {root / 'darwin-glass.py'} check-updates --notify\n"
     )
